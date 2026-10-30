@@ -1,140 +1,454 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { Tag, Store, Check, ArrowRight, Filter, ArrowLeft } from 'lucide-react'
+import {
+  Tag,
+  Store,
+  ArrowRight,
+  ArrowLeft,
+  ShieldCheck,
+  ShieldAlert,
+  AlertTriangle,
+  Clock,
+  Sparkles,
+  RotateCcw,
+  Search,
+} from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
-import Card from '../components/ui/Card'
+import Card, { CardBody } from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
-import ProductPlaceholder from '../components/ProductPlaceholder'
+import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 import { formatBDT } from '../utils/format'
 import { BEST_DEALS } from '../data/dashboardData'
+import { PRODUCT_CATALOG, BD_SHOPS } from '../data/productCatalog'
+import { buildDealsDataset, filterDeals } from '../utils/dealsAnalysis'
+
+const DEAL_CATEGORIES = [
+  'ALL',
+  'GPU',
+  'CPU',
+  'RAM',
+  'SSD',
+  'HDD',
+  'Motherboard',
+  'PSU',
+  'Monitor',
+  'Case',
+]
 
 export default function BestDeals() {
+  const allDeals = useMemo(
+    () => buildDealsDataset(PRODUCT_CATALOG, BEST_DEALS, BD_SHOPS),
+    []
+  )
+
   const [selectedCategory, setSelectedCategory] = useState('ALL')
+  const [maxBudget, setMaxBudget] = useState('')
+  const [verifiedStatus, setVerifiedStatus] = useState('all')
+  const [exceptionalOnly, setExceptionalOnly] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
 
-  const categories = ['ALL', 'GPU', 'CPU', 'RAM', 'SSD', 'Motherboard']
+  const filteredDeals = useMemo(
+    () =>
+      filterDeals(allDeals, {
+        category: selectedCategory,
+        maxBudget,
+        verifiedStatus,
+        exceptionalOnly,
+        search: searchQuery,
+      }),
+    [allDeals, selectedCategory, maxBudget, verifiedStatus, exceptionalOnly, searchQuery]
+  )
 
-  const filteredDeals = BEST_DEALS.filter(
-    deal => selectedCategory === 'ALL' || deal.category === selectedCategory
+  const hasActiveFilters =
+    selectedCategory !== 'ALL' ||
+    maxBudget !== '' ||
+    verifiedStatus !== 'all' ||
+    exceptionalOnly ||
+    searchQuery.trim() !== ''
+
+  const resetFilters = () => {
+    setSelectedCategory('ALL')
+    setMaxBudget('')
+    setVerifiedStatus('all')
+    setExceptionalOnly(false)
+    setSearchQuery('')
+  }
+
+  const exceptionalCount = filteredDeals.filter(d => d.isExceptional).length
+  const verifiedCount = filteredDeals.filter(d => d.verified === true).length
+  const highestDiscount = filteredDeals.reduce(
+    (max, d) => (d.savingsPct > max ? d.savingsPct : max),
+    0
   )
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <PageHeader
-        title="Best Deals"
-        subtitle="Curated discounts and special promotions from verified BD hardware retailers (Demonstration Data)"
+        title="Best Deals & Lowest Reported Prices"
+        subtitle="Lowest reported BDT offers compared against reference market averages across tracked components"
         actions={
-          <Link to="/">
-            <Button variant="secondary" size="sm" leftIcon={<ArrowLeft size={14} />}>
-              Back to Dashboard
-            </Button>
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link to="/price-comparison">
+              <Button variant="secondary" size="sm">
+                Compare Shops
+              </Button>
+            </Link>
+            <Link to="/">
+              <Button variant="ghost" size="sm" leftIcon={<ArrowLeft size={14} />}>
+                Dashboard
+              </Button>
+            </Link>
+          </div>
         }
       />
 
-      {/* Category Filter Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-        <span className="text-xs text-slate-400 flex items-center gap-1 mr-1 shrink-0">
-          <Filter size={13} /> Filter:
-        </span>
-        {categories.map(cat => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setSelectedCategory(cat)}
-            className={`px-3 py-1.5 text-xs rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              selectedCategory === cat
-                ? 'bg-blue-600 text-white'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700'
-            }`}
-          >
-            {cat === 'ALL' ? 'All Hardware Deals' : cat}
-          </button>
-        ))}
+      <DemoDisclaimerBanner />
+
+      {/* Independent verification caution banner */}
+      <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 flex items-start gap-3">
+        <AlertTriangle size={18} className="text-amber-400 shrink-0 mt-0.5" />
+        <div className="text-xs text-slate-300 leading-relaxed">
+          <p className="font-semibold text-amber-300">
+            Independent Verification Recommended for Unusually Low Prices
+          </p>
+          <p className="mt-1">
+            Offers priced <strong>10% or more below reference average</strong> or marked{' '}
+            <strong>Unverified</strong> may reflect expired promotions, open-box/grey-market units,
+            or out-of-stock listings. Always confirm stock, warranty terms, and final BDT pricing
+            directly with the retailer before purchasing.
+          </p>
+        </div>
       </div>
 
-      {/* Deals Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredDeals.map(deal => (
-          <Card
-            key={deal.id}
-            hoverable
-            className="flex flex-col overflow-hidden border-slate-700/80 bg-slate-900/70"
-          >
-            {/* Top Placeholder Visual */}
-            <div className="relative">
-              <ProductPlaceholder
-                type={deal.iconType}
-                category={deal.category}
-                specs={deal.specs}
-              />
-              <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500 text-slate-950 flex items-center gap-1 shadow-md">
-                  <Tag size={11} className="fill-slate-950" />
-                  {deal.discountPct}% OFF
-                </span>
-                {deal.badge && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-800/90 text-blue-300 border border-blue-500/30">
-                    {deal.badge}
-                  </span>
-                )}
-              </div>
-              <div className="absolute top-2.5 right-2.5 z-20">
-                <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-black/60 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                  <Check size={10} />
-                  {deal.stockStatus}
-                </span>
-              </div>
-            </div>
+      {/* Summary metrics */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <SummaryTile
+          label="Matching Offers"
+          value={`${filteredDeals.length}`}
+          sub={`of ${allDeals.length} total tracked offers`}
+          valueColor="var(--color-slate-100)"
+        />
+        <SummaryTile
+          label="Exceptional Deals (≥10%)"
+          value={`${exceptionalCount}`}
+          sub="Priced ≥10% below ref. avg"
+          valueColor="#fbbf24"
+        />
+        <SummaryTile
+          label="Explicitly Verified"
+          value={`${verifiedCount}`}
+          sub="Source explicitly marked verified"
+          valueColor="#34d399"
+        />
+        <SummaryTile
+          label="Max Discount Shown"
+          value={`${highestDiscount.toFixed(1)}%`}
+          sub="Below comparable average"
+          valueColor="#60a5fa"
+        />
+      </div>
 
-            {/* Content */}
-            <div className="p-4 flex-1 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5">
-                  <span className="flex items-center gap-1 text-slate-300">
-                    <Store size={13} className="text-blue-400" />
-                    {deal.shop}
-                  </span>
-                  <Badge variant="info" size="sm">
-                    {deal.category}
-                  </Badge>
-                </div>
-                <h3 className="text-sm font-semibold text-slate-100 line-clamp-2 min-h-[2.5rem]">
-                  {deal.name}
-                </h3>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-700/60">
-                <div className="flex items-baseline justify-between mb-3">
-                  <div>
-                    <span className="text-xs text-slate-400 block">
-                      Avg: <span className="line-through font-mono">{formatBDT(deal.averagePrice)}</span>
-                    </span>
-                    <span className="text-lg font-bold font-mono text-blue-400">
-                      {formatBDT(deal.currentPrice)}
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xs font-semibold text-emerald-400 block">
-                      Save {formatBDT(deal.savingsBDT)}
-                    </span>
-                    <span className="text-[10px] text-slate-500">
-                      Simulated Deal
-                    </span>
-                  </div>
-                </div>
-
-                <Link
-                  to="/price-comparison"
-                  className="w-full py-2 px-3 rounded-lg text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 hover:text-white border border-slate-700 transition-colors flex items-center justify-center gap-1.5"
+      {/* Filters panel */}
+      <Card>
+        <CardBody className="space-y-4">
+          {/* Category filter pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            {DEAL_CATEGORIES.map(cat => {
+              const isActive = selectedCategory === cat
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1.5 text-xs rounded-lg font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? 'bg-blue-600 text-white border-blue-500'
+                      : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-700 hover:text-white'
+                  }`}
                 >
-                  Compare All Retailers <ArrowRight size={12} />
-                </Link>
+                  {cat === 'ALL' ? 'All Categories' : cat}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Budget, Verification Status, Exceptional toggle, Search */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div className="lg:col-span-3">
+              <label
+                htmlFor="deals-search"
+                className="block text-xs font-medium text-slate-300 mb-1"
+              >
+                Search Product or Shop
+              </label>
+              <div className="relative">
+                <Search
+                  size={14}
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none"
+                />
+                <input
+                  id="deals-search"
+                  type="text"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  placeholder="e.g. RTX 4070, Star Tech…"
+                  className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border outline-none"
+                  style={{
+                    backgroundColor: 'var(--color-navy-900)',
+                    borderColor: 'var(--color-slate-700)',
+                    color: 'var(--color-slate-100)',
+                  }}
+                />
               </div>
             </div>
-          </Card>
-        ))}
-      </div>
+
+            <div className="lg:col-span-3">
+              <label
+                htmlFor="deals-max-budget"
+                className="block text-xs font-medium text-slate-300 mb-1"
+              >
+                Maximum Budget (BDT)
+              </label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400">
+                  ৳
+                </span>
+                <input
+                  id="deals-max-budget"
+                  type="number"
+                  min="0"
+                  step="500"
+                  value={maxBudget}
+                  onChange={e => setMaxBudget(e.target.value)}
+                  placeholder="Any budget"
+                  className="w-full pl-7 pr-3 py-2 text-sm rounded-lg border outline-none font-mono"
+                  style={{
+                    backgroundColor: 'var(--color-navy-900)',
+                    borderColor: 'var(--color-slate-700)',
+                    color: 'var(--color-slate-100)',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-3">
+              <label
+                htmlFor="deals-verified-filter"
+                className="block text-xs font-medium text-slate-300 mb-1"
+              >
+                Verification Status
+              </label>
+              <select
+                id="deals-verified-filter"
+                value={verifiedStatus}
+                onChange={e => setVerifiedStatus(e.target.value)}
+                className="w-full px-3 py-2 text-sm rounded-lg border outline-none"
+                style={{
+                  backgroundColor: 'var(--color-navy-900)',
+                  borderColor: 'var(--color-slate-700)',
+                  color: 'var(--color-slate-100)',
+                }}
+              >
+                <option value="all">All Offers</option>
+                <option value="verified">Verified Only</option>
+                <option value="unverified">Unverified Only</option>
+              </select>
+            </div>
+
+            <div className="lg:col-span-3 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setExceptionalOnly(prev => !prev)}
+                aria-pressed={exceptionalOnly}
+                className={`flex-1 py-2 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
+                  exceptionalOnly
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                    : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                }`}
+              >
+                <Sparkles size={13} />
+                ≥10% Deals Only
+              </button>
+
+              {hasActiveFilters && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={resetFilters}
+                  leftIcon={<RotateCcw size={13} />}
+                >
+                  Reset
+                </Button>
+              )}
+            </div>
+          </div>
+        </CardBody>
+      </Card>
+
+      {/* Deals Grid or Empty State */}
+      {filteredDeals.length === 0 ? (
+        <Card>
+          <CardBody className="py-14 flex flex-col items-center justify-center text-center gap-3">
+            <Tag size={32} className="text-slate-500" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-slate-200">
+                No deals match your current filters
+              </p>
+              <p className="text-xs text-slate-400">
+                Try increasing your maximum BDT budget, switching categories, or clearing the verification filter.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={resetFilters}
+              leftIcon={<RotateCcw size={13} />}
+            >
+              Reset All Filters
+            </Button>
+          </CardBody>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredDeals.map(deal => (
+            <DealCard key={deal.id} deal={deal} />
+          ))}
+        </div>
+      )}
     </div>
+  )
+}
+
+function DealCard({ deal }) {
+  return (
+    <Card
+      hoverable
+      className="flex flex-col justify-between overflow-hidden"
+      style={{
+        borderColor: deal.isExceptional ? 'rgba(245, 158, 11, 0.45)' : 'var(--color-slate-700)',
+      }}
+    >
+      <CardBody className="flex-1 flex flex-col justify-between gap-4">
+        <div className="space-y-3">
+          {/* Top badges row */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Badge variant="info" size="sm">
+                {deal.category}
+              </Badge>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+                {deal.sourceLabel}
+              </span>
+            </div>
+
+            {deal.verified ? (
+              <Badge variant="success" size="sm" className="gap-1">
+                <ShieldCheck size={11} /> Verified
+              </Badge>
+            ) : (
+              <Badge variant="warning" size="sm" className="gap-1">
+                <ShieldAlert size={11} /> Unverified
+              </Badge>
+            )}
+          </div>
+
+          {/* Exceptional deal flag */}
+          {deal.isExceptional && (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              <Sparkles size={12} />
+              Exceptional Deal ({deal.savingsPct}% below ref. avg)
+            </div>
+          )}
+
+          {/* Product title & specs */}
+          <div>
+            <h3 className="text-sm font-semibold text-slate-100 leading-snug">
+              {deal.name}
+            </h3>
+            {deal.specs && (
+              <p className="text-xs text-slate-400 mt-1 line-clamp-2">{deal.specs}</p>
+            )}
+          </div>
+
+          {/* Shop & report date */}
+          <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
+            <span className="flex items-center gap-1.5 text-slate-200 font-medium">
+              <Store size={13} className="text-blue-400 shrink-0" />
+              {deal.shop}
+            </span>
+            <span className="flex items-center gap-1 text-[11px] text-slate-400">
+              <Clock size={11} />
+              {deal.reportDate}
+            </span>
+          </div>
+        </div>
+
+        {/* Pricing & verification caution */}
+        <div className="space-y-3 pt-3 border-t border-slate-700/60">
+          <div className="grid grid-cols-3 gap-2 items-end">
+            <div>
+              <span className="text-[10px] uppercase tracking-wide text-slate-400 block">
+                Reported
+              </span>
+              <span className="text-base font-bold font-mono text-blue-300">
+                {formatBDT(deal.price)}
+              </span>
+            </div>
+            <div>
+              <span className="text-[10px] uppercase tracking-wide text-slate-400 block">
+                Ref. Avg
+              </span>
+              <span className="text-xs font-mono text-slate-400 line-through">
+                {formatBDT(deal.referenceAverage)}
+              </span>
+            </div>
+            <div className="text-right">
+              <span className="text-[10px] uppercase tracking-wide text-slate-400 block">
+                Savings
+              </span>
+              <span className="text-xs font-bold font-mono text-emerald-400">
+                {formatBDT(deal.savingsBDT)} ({deal.savingsPct}%)
+              </span>
+            </div>
+          </div>
+
+          {(deal.isExceptional || !deal.verified) && (
+            <div className="rounded-lg bg-amber-950/25 border border-amber-500/25 px-2.5 py-2 flex items-start gap-2 text-[11px] text-amber-200/90 leading-snug">
+              <AlertTriangle size={13} className="text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                {deal.isExceptional && !deal.verified
+                  ? 'Unusually low & unverified report — verify stock and final price directly with the shop.'
+                  : deal.isExceptional
+                  ? 'Large discount (≥10% below average) — confirm unit condition and warranty with the shop.'
+                  : 'Verification status is unconfirmed in source data — double-check with the retailer.'}
+              </span>
+            </div>
+          )}
+
+          <Link
+            to={deal.productId ? `/products/${deal.productId}` : '/price-comparison'}
+            className="w-full py-2 px-3 rounded-lg text-xs font-medium text-slate-200 bg-slate-800 hover:bg-slate-700 hover:text-white border border-slate-700 transition-colors flex items-center justify-center gap-1.5"
+          >
+            {deal.productId ? 'View Product & Shop Table' : 'Compare Retailers'}{' '}
+            <ArrowRight size={12} />
+          </Link>
+        </div>
+      </CardBody>
+    </Card>
+  )
+}
+
+function SummaryTile({ label, value, sub, valueColor }) {
+  return (
+    <Card>
+      <CardBody className="py-3">
+        <p className="text-xs text-slate-400">{label}</p>
+        <p className="text-2xl font-bold font-mono mt-0.5" style={{ color: valueColor }}>
+          {value}
+        </p>
+        <p className="text-[11px] text-slate-500 mt-0.5">{sub}</p>
+      </CardBody>
+    </Card>
   )
 }

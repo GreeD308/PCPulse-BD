@@ -1,5 +1,7 @@
 /**
- * PC Builder – interactive part picker for assembling a custom PC.
+ * PC Build Calculator – select CPU, GPU, motherboard, RAM, SSD, PSU, case
+ * and optional monitor; auto-calculate totals, check budget & basic specs,
+ * and compare lowest-cost shop combinations when sample data supports it.
  *
  * NOTICE: All prices and stock information are simulated demonstration
  * data in Bangladeshi Taka (BDT). Not actual retailer quotes.
@@ -10,7 +12,6 @@ import { Link } from 'react-router-dom'
 import {
   Cpu,
   Monitor,
-  HardDrive,
   MemoryStick,
   Zap,
   Box,
@@ -18,183 +19,209 @@ import {
   Layers,
   CircuitBoard,
   Trash2,
+  RefreshCw,
   CheckCircle2,
   AlertTriangle,
-  ShoppingCart,
-  ChevronDown,
-  ChevronUp,
+  Store,
   Plus,
   X,
+  Wallet,
+  Sparkles,
+  ShieldCheck,
 } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
-import { PRODUCT_CATALOG } from '../data/productCatalog'
+import Badge from '../components/ui/Badge'
+import Button from '../components/ui/Button'
+import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
+import { formatBDT } from '../utils/format'
+import { PRODUCT_CATALOG, BD_SHOPS, getProductById } from '../data/productCatalog'
+import {
+  BUILD_SLOTS,
+  calculateBuildTotals,
+  evaluateBudget,
+  checkBasicCompatibility,
+  calculateLowestCostCombination,
+} from '../utils/pcBuilderUtils'
 
-// ─── Category meta ──────────────────────────────────────────────────────────
-const PART_SLOTS = [
-  { key: 'CPU',         label: 'CPU',         icon: Cpu,          required: true },
-  { key: 'GPU',         label: 'GPU',         icon: Layers,       required: false },
-  { key: 'Motherboard', label: 'Motherboard', icon: CircuitBoard, required: true },
-  { key: 'RAM',         label: 'RAM',         icon: MemoryStick,  required: true },
-  { key: 'SSD',         label: 'SSD',         icon: Zap,          required: false },
-  { key: 'HDD',         label: 'HDD',         icon: HardDrive,    required: false },
-  { key: 'PSU',         label: 'PSU',         icon: Server,       required: true },
-  { key: 'Monitor',     label: 'Monitor',     icon: Monitor,      required: false },
-  { key: 'Case',        label: 'Case',        icon: Box,          required: false },
-]
-
-// Simple compatibility rules (illustrative / demo only)
-function getCompatibilityWarnings(selected) {
-  const warnings = []
-  const cpu  = selected['CPU']
-  const mb   = selected['Motherboard']
-  const ram  = selected['RAM']
-
-  if (cpu && mb) {
-    const cpuAmd = cpu.name.toLowerCase().includes('ryzen')
-    const mbAmd  = mb.name.toLowerCase().includes('b650') || mb.name.toLowerCase().includes('x570') || mb.name.toLowerCase().includes('am5')
-    const cpuIntel = cpu.name.toLowerCase().includes('core i')
-    const mbIntel  = mb.name.toLowerCase().includes('z790') || mb.name.toLowerCase().includes('b760') || mb.name.toLowerCase().includes('lga1700')
-
-    if (cpuAmd && mbIntel) warnings.push('AMD CPU may not be compatible with Intel chipset motherboard.')
-    if (cpuIntel && mbAmd) warnings.push('Intel CPU may not be compatible with AMD chipset motherboard.')
-  }
-
-  if (ram) {
-    const isDdr5 = ram.name.toLowerCase().includes('ddr5')
-    const isDdr4 = ram.name.toLowerCase().includes('ddr4')
-    if (mb) {
-      const mbDdr5 = mb.specs?.toLowerCase().includes('ddr5')
-      const mbDdr4 = mb.specs?.toLowerCase().includes('ddr4')
-      if (isDdr5 && mbDdr4) warnings.push('DDR5 RAM may not fit this motherboard (DDR4 only).')
-      if (isDdr4 && mbDdr5) warnings.push('DDR4 RAM may not fit this motherboard (DDR5 only).')
-    }
-  }
-
-  return warnings
+const SLOT_ICONS = {
+  CPU: Cpu,
+  GPU: Layers,
+  Motherboard: CircuitBoard,
+  RAM: MemoryStick,
+  SSD: Zap,
+  PSU: Server,
+  Case: Box,
+  Monitor: Monitor,
 }
 
-const fmt = (n) => `৳${n.toLocaleString('en-BD')}`
+const BUDGET_PRESETS = [90000, 130000, 180000, 250000]
 
-// ─── Slot row component ───────────────────────────────────────────────────
+// Sample compatible low-cost 7-part preset ids from PRODUCT_CATALOG
+const SAMPLE_STARTER_IDS = {
+  CPU: 'prod-7',         // Ryzen 5 7600 (AM5)
+  GPU: 'prod-2',         // RTX 4060 EAGLE OC
+  Motherboard: 'prod-14',// MSI B650 GAMING PLUS WIFI (AM5 DDR5)
+  RAM: 'prod-11',        // Kingston Fury Beast 16GB DDR5
+  SSD: 'prod-13',        // Lexar NM790 2TB NVMe
+  PSU: 'prod-16',        // Corsair RM850x 850W
+  Case: 'prod-19',       // NZXT H5 Flow ATX Mid-Tower
+}
+
 function SlotRow({ slot, selected, onOpen, onRemove }) {
   const product = selected[slot.key]
-  const IconComp = slot.icon
+  const IconComp = SLOT_ICONS[slot.key] ?? Cpu
 
   return (
     <div
-      className="flex items-center gap-4 py-3 px-4 rounded-lg border transition-all duration-150"
+      className="flex flex-col sm:flex-row sm:items-center gap-3 py-3 px-4 rounded-lg border transition-all duration-150"
       style={{
         backgroundColor: product ? 'var(--color-navy-700)' : 'var(--color-navy-800)',
-        borderColor: product ? 'var(--color-accent)' : 'var(--color-slate-700)',
+        borderColor: product ? 'rgba(59, 130, 246, 0.6)' : 'var(--color-slate-700)',
       }}
     >
-      {/* Category icon */}
-      <div
-        className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-        style={{ backgroundColor: 'var(--color-navy-900)' }}
-      >
-        <IconComp size={18} style={{ color: 'var(--color-accent)' }} />
-      </div>
+      <div className="flex items-center gap-3 flex-1 min-w-0">
+        <div
+          className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
+          style={{ backgroundColor: 'var(--color-navy-900)' }}
+        >
+          <IconComp size={18} style={{ color: 'var(--color-accent)' }} />
+        </div>
 
-      {/* Label / product info */}
-      <div className="flex-1 min-w-0">
-        <p className="text-xs font-medium mb-0.5" style={{ color: 'var(--color-slate-400)' }}>
-          {slot.label}{slot.required && <span className="ml-1" style={{ color: 'var(--color-accent)' }}>*</span>}
-        </p>
-        {product ? (
+        <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold truncate" style={{ color: 'var(--color-slate-100)' }}>
-              {product.name}
-            </p>
-            <Link
-              to={`/products/${product.id}`}
-              className="text-xs underline shrink-0"
-              style={{ color: 'var(--color-accent)' }}
-            >
-              Details
-            </Link>
+            <span className="text-xs font-medium text-slate-400">{slot.label}</span>
+            {slot.optional ? (
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+                Optional
+              </span>
+            ) : (
+              <span className="text-[10px] text-blue-400 font-medium">Core</span>
+            )}
           </div>
-        ) : (
-          <p className="text-sm" style={{ color: 'var(--color-slate-500)' }}>
-            No {slot.label} selected
-          </p>
-        )}
+
+          {product ? (
+            <div className="mt-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <p className="text-sm font-semibold text-slate-100 truncate">{product.name}</p>
+                <Link
+                  to={`/products/${product.id}`}
+                  className="text-xs underline shrink-0 text-blue-400 hover:text-blue-300"
+                >
+                  Details
+                </Link>
+              </div>
+              <p className="text-[11px] text-slate-400 truncate mt-0.5">{product.specs}</p>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500 mt-0.5">No {slot.label} selected</p>
+          )}
+        </div>
       </div>
 
-      {/* Price */}
-      <div className="text-right shrink-0 w-28">
-        {product ? (
-          <p className="text-sm font-semibold" style={{ color: 'var(--color-slate-100)' }}>
-            {fmt(product.lowestPrice)}
-          </p>
-        ) : (
-          <p className="text-xs" style={{ color: 'var(--color-slate-600)' }}>—</p>
-        )}
-      </div>
+      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-12 sm:pl-0">
+        <div className="text-left sm:text-right">
+          {product ? (
+            <>
+              <p className="text-sm font-bold font-mono text-slate-100">
+                {formatBDT(product.lowestPrice)}
+              </p>
+              <p className="text-[10px] font-mono text-slate-400">
+                Avg {formatBDT(product.avgPrice)}
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-slate-600">—</p>
+          )}
+        </div>
 
-      {/* Actions */}
-      <div className="flex items-center gap-1 shrink-0">
-        {product ? (
-          <button
-            onClick={() => onRemove(slot.key)}
-            className="p-1.5 rounded hover:bg-red-900/40 transition-colors"
-            title="Remove"
-          >
-            <Trash2 size={15} style={{ color: '#f87171' }} />
-          </button>
-        ) : (
-          <button
-            onClick={() => onOpen(slot.key)}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
-            style={{ backgroundColor: 'var(--color-accent)', color: '#fff' }}
-          >
-            <Plus size={13} /> Choose
-          </button>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {product ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onOpen(slot.key)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition-colors cursor-pointer"
+                title={`Replace ${slot.label}`}
+              >
+                <RefreshCw size={12} /> Replace
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemove(slot.key)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-950/40 hover:bg-red-900/50 text-red-300 border border-red-500/30 transition-colors cursor-pointer"
+                title={`Remove ${slot.label}`}
+                aria-label={`Remove ${slot.label}`}
+              >
+                <Trash2 size={12} /> Remove
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpen(slot.key)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
+              style={{ backgroundColor: 'var(--color-accent)', color: '#fff' }}
+            >
+              <Plus size={13} /> Choose
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )
 }
 
-// ─── Part picker modal ────────────────────────────────────────────────────
-function PartPicker({ category, selected, onSelect, onClose }) {
+function PartPickerModal({ category, selected, onSelect, onClose }) {
   const [search, setSearch] = useState('')
   const products = useMemo(
     () =>
       PRODUCT_CATALOG.filter(
-        (p) =>
+        p =>
           p.category === category &&
           (search === '' ||
             p.name.toLowerCase().includes(search.toLowerCase()) ||
-            p.model.toLowerCase().includes(search.toLowerCase())),
+            p.model.toLowerCase().includes(search.toLowerCase()) ||
+            p.specs.toLowerCase().includes(search.toLowerCase()))
       ),
-    [category, search],
+    [category, search]
   )
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(0,0,0,0.65)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Choose ${category}`}
+    >
       <div
         className="w-full max-w-xl rounded-2xl border shadow-2xl flex flex-col max-h-[80vh]"
         style={{ backgroundColor: 'var(--color-navy-800)', borderColor: 'var(--color-slate-700)' }}
       >
-        {/* Modal header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b" style={{ borderColor: 'var(--color-slate-700)' }}>
-          <h3 className="text-sm font-semibold" style={{ color: 'var(--color-slate-100)' }}>
-            Choose {category}
+        <div
+          className="flex items-center justify-between px-5 py-4 border-b"
+          style={{ borderColor: 'var(--color-slate-700)' }}
+        >
+          <h3 className="text-sm font-semibold text-slate-100">
+            {selected[category] ? `Replace ${category}` : `Choose ${category}`}
           </h3>
-          <button onClick={onClose} className="p-1 rounded hover:bg-white/10 transition-colors">
-            <X size={16} style={{ color: 'var(--color-slate-400)' }} />
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded hover:bg-white/10 transition-colors cursor-pointer"
+            aria-label="Close part picker"
+          >
+            <X size={16} className="text-slate-400" />
           </button>
         </div>
 
-        {/* Search */}
         <div className="px-5 pt-4 pb-3">
           <input
             type="text"
-            placeholder={`Search ${category}…`}
+            placeholder={`Search ${category} by model or specs…`}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={e => setSearch(e.target.value)}
             className="w-full px-3 py-2 rounded-lg text-sm border outline-none"
             style={{
               backgroundColor: 'var(--color-navy-900)',
@@ -205,34 +232,41 @@ function PartPicker({ category, selected, onSelect, onClose }) {
           />
         </div>
 
-        {/* Product list */}
         <div className="overflow-y-auto flex-1 px-5 pb-4 space-y-2">
           {products.length === 0 ? (
-            <p className="text-sm text-center py-6" style={{ color: 'var(--color-slate-500)' }}>
-              No {category} products found
+            <p className="text-sm text-center py-6 text-slate-500">
+              No matching {category} components found
             </p>
           ) : (
-            products.map((p) => {
+            products.map(p => {
               const isSelected = selected[category]?.id === p.id
               return (
                 <button
                   key={p.id}
-                  onClick={() => { onSelect(category, p); onClose() }}
-                  className="w-full flex items-center gap-3 p-3 rounded-lg border text-left transition-all duration-150"
+                  type="button"
+                  onClick={() => {
+                    onSelect(category, p)
+                    onClose()
+                  }}
+                  className="w-full flex items-center gap-3 p-3 rounded-lg border text-left transition-all duration-150 cursor-pointer hover:border-blue-500/70"
                   style={{
                     backgroundColor: isSelected ? 'var(--color-navy-700)' : 'var(--color-navy-900)',
                     borderColor: isSelected ? 'var(--color-accent)' : 'var(--color-slate-700)',
                   }}
                 >
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate" style={{ color: 'var(--color-slate-100)' }}>{p.name}</p>
-                    <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--color-slate-400)' }}>{p.specs}</p>
+                    <p className="text-sm font-medium text-slate-100 truncate">{p.name}</p>
+                    <p className="text-xs text-slate-400 mt-0.5 truncate">{p.specs}</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-sm font-semibold" style={{ color: 'var(--color-accent)' }}>{fmt(p.lowestPrice)}</p>
-                    <p className="text-xs" style={{ color: 'var(--color-slate-500)' }}>lowest</p>
+                    <p className="text-sm font-semibold font-mono text-blue-400">
+                      {formatBDT(p.lowestPrice)}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-500">
+                      {p.shopPrices?.length ?? 0} shops • avg {formatBDT(p.avgPrice)}
+                    </p>
                   </div>
-                  {isSelected && <CheckCircle2 size={16} style={{ color: 'var(--color-accent)' }} className="shrink-0" />}
+                  {isSelected && <CheckCircle2 size={16} className="text-blue-400 shrink-0" />}
                 </button>
               )
             })
@@ -243,223 +277,469 @@ function PartPicker({ category, selected, onSelect, onClose }) {
   )
 }
 
-// ─── Main component ───────────────────────────────────────────────────────
 export default function PcBuilder() {
-  const [selected, setSelected]       = useState({})
-  const [pickerOpen, setPickerOpen]   = useState(null)   // category key or null
-  const [showSummary, setShowSummary] = useState(false)
+  const [selected, setSelected] = useState({})
+  const [budgetInput, setBudgetInput] = useState('140000')
+  const [pickerCategory, setPickerCategory] = useState(null)
 
-  const warnings = useMemo(() => getCompatibilityWarnings(selected), [selected])
-
-  const totalLowest = useMemo(
-    () => Object.values(selected).reduce((sum, p) => sum + (p?.lowestPrice ?? 0), 0),
-    [selected],
+  const totals = useMemo(() => calculateBuildTotals(selected), [selected])
+  const budgetStatus = useMemo(
+    () => evaluateBudget(totals.totalLowest, budgetInput),
+    [totals.totalLowest, budgetInput]
   )
-  const totalAvg = useMemo(
-    () => Object.values(selected).reduce((sum, p) => sum + (p?.avgPrice ?? 0), 0),
-    [selected],
+  const compatibility = useMemo(() => checkBasicCompatibility(selected), [selected])
+  const lowestCombination = useMemo(
+    () => calculateLowestCostCombination(selected, BD_SHOPS),
+    [selected]
   )
 
-  const partCount  = Object.keys(selected).length
-  const missingRequired = PART_SLOTS.filter((s) => s.required && !selected[s.key])
-
-  const handleSelect = (cat, product) => {
-    setSelected((prev) => ({ ...prev, [cat]: product }))
+  const handleSelect = (category, product) => {
+    setSelected(prev => ({ ...prev, [category]: product }))
   }
-  const handleRemove = (cat) => {
-    setSelected((prev) => {
+
+  const handleRemove = category => {
+    setSelected(prev => {
       const next = { ...prev }
-      delete next[cat]
+      delete next[category]
       return next
     })
   }
-  const handleClearAll = () => setSelected({})
+
+  const handleClearAll = () => {
+    setSelected({})
+  }
+
+  const handleLoadStarter = () => {
+    const next = {}
+    for (const [slotKey, prodId] of Object.entries(SAMPLE_STARTER_IDS)) {
+      const prod = getProductById(prodId)
+      if (prod) next[slotKey] = prod
+    }
+    setSelected(next)
+  }
 
   return (
-    <div>
+    <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <PageHeader
-        title="PC Builder"
-        subtitle="Pick parts by category — estimated total price updates in BDT as you select. Demo data only."
+        title="PC Build Calculator"
+        subtitle="Select components to calculate automatic BDT totals, check budget fit, and run basic spec compatibility rules"
         actions={
-          partCount > 0 ? (
-            <button
-              onClick={handleClearAll}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-red-900/30"
-              style={{ borderColor: '#f87171', color: '#f87171' }}
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<Sparkles size={13} />}
+              onClick={handleLoadStarter}
             >
-              <Trash2 size={13} /> Clear All
-            </button>
-          ) : null
+              Load Sample Build
+            </Button>
+            {totals.selectedCount > 0 && (
+              <Button
+                variant="danger"
+                size="sm"
+                leftIcon={<Trash2 size={13} />}
+                onClick={handleClearAll}
+              >
+                Clear All
+              </Button>
+            )}
+          </div>
         }
       />
 
+      <DemoDisclaimerBanner />
+
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-        {/* ── Left: slot list ── */}
-        <div className="xl:col-span-2 space-y-3">
+        {/* ── Left: Component Selector Slots ── */}
+        <div className="xl:col-span-2 space-y-5">
           <Card>
             <CardHeader
-              title="Part Selection"
-              subtitle={`${partCount} of ${PART_SLOTS.length} slots filled · * = required`}
+              title="Component Selection"
+              subtitle={`${totals.selectedCount} of ${totals.totalSlots} slots filled • Monitor is optional`}
             />
-            <CardBody className="space-y-2">
-              {PART_SLOTS.map((slot) => (
+            <CardBody className="space-y-2.5">
+              {BUILD_SLOTS.map(slot => (
                 <SlotRow
                   key={slot.key}
                   slot={slot}
                   selected={selected}
-                  onOpen={(cat) => setPickerOpen(cat)}
+                  onOpen={cat => setPickerCategory(cat)}
                   onRemove={handleRemove}
                 />
               ))}
             </CardBody>
           </Card>
 
-          {/* Compatibility warnings */}
-          {warnings.length > 0 && (
-            <Card style={{ borderColor: '#f59e0b' }}>
-              <CardBody>
-                <div className="flex items-start gap-2">
-                  <AlertTriangle size={16} style={{ color: '#f59e0b' }} className="shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-semibold mb-1" style={{ color: '#f59e0b' }}>
-                      Compatibility Notices
+          {/* ── Basic Compatibility Check Card ── */}
+          <Card
+            style={{
+              borderColor: compatibility.hasConcerns
+                ? 'rgba(245, 158, 11, 0.55)'
+                : 'var(--color-slate-700)',
+            }}
+          >
+            <CardHeader
+              title="Basic Compatibility Check"
+              subtitle="Limited rule-based checks using available sample specifications"
+              action={
+                compatibility.hasConcerns ? (
+                  <Badge variant="warning" size="sm">
+                    {compatibility.concerns.length} Concern{compatibility.concerns.length > 1 ? 's' : ''}
+                  </Badge>
+                ) : compatibility.checkedRules.length > 0 ? (
+                  <Badge variant="success" size="sm">
+                    Basic Checks Clear
+                  </Badge>
+                ) : (
+                  <Badge variant="default" size="sm">
+                    Waiting for Parts
+                  </Badge>
+                )
+              }
+            />
+            <CardBody className="space-y-3">
+              {compatibility.concerns.length > 0 && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 p-3 space-y-1.5">
+                  {compatibility.concerns.map((msg, i) => (
+                    <p key={i} className="text-xs text-amber-200 flex items-start gap-2">
+                      <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                      <span>{msg}</span>
                     </p>
-                    <ul className="list-disc list-inside space-y-0.5">
-                      {warnings.map((w, i) => (
-                        <li key={i} className="text-xs" style={{ color: 'var(--color-slate-300)' }}>{w}</li>
-                      ))}
-                    </ul>
-                    <p className="text-xs mt-2" style={{ color: 'var(--color-slate-500)' }}>
-                      Compatibility checks are illustrative demo logic. Always verify before purchasing.
+                  ))}
+                </div>
+              )}
+
+              {compatibility.checkedRules.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {compatibility.checkedRules.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-lg border px-3 py-2.5 flex items-start gap-2"
+                      style={{
+                        backgroundColor: 'var(--color-navy-900)',
+                        borderColor: 'var(--color-slate-700)',
+                      }}
+                    >
+                      {item.status === 'pass' ? (
+                        <ShieldCheck size={14} className="text-emerald-400 shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-200">{item.rule}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{item.detail}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400">
+                  Select a CPU and Motherboard (or RAM, PSU, Case) to run basic spec checks.
+                </p>
+              )}
+
+              <p className="text-[11px] text-slate-400 pt-2 border-t border-slate-700/60 leading-relaxed">
+                <strong>Scope Notice:</strong> {compatibility.disclaimer}
+              </p>
+            </CardBody>
+          </Card>
+
+          {/* ── Estimated Lowest-Cost Combination (only shown when data supports comparison) ── */}
+          {lowestCombination.available ? (
+            <Card>
+              <CardHeader
+                title="Estimated Lowest-Cost Shop Combination"
+                subtitle="Calculated from multi-shop sample offers across your selected components"
+                action={
+                  <Badge variant="success" size="sm">
+                    {lowestCombination.uniqueShopCount} Retailer{lowestCombination.uniqueShopCount > 1 ? 's' : ''}
+                  </Badge>
+                }
+              />
+              <CardBody className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div
+                    className="rounded-lg border p-3"
+                    style={{
+                      backgroundColor: 'var(--color-navy-900)',
+                      borderColor: 'var(--color-slate-700)',
+                    }}
+                  >
+                    <p className="text-[11px] text-slate-400 uppercase">Multi-Shop Lowest</p>
+                    <p className="text-base font-bold font-mono text-emerald-400 mt-0.5">
+                      {formatBDT(lowestCombination.multiShopTotal)}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Saves {formatBDT(lowestCombination.savingsVsAverage)} vs. market avg
+                    </p>
+                  </div>
+
+                  <div
+                    className="rounded-lg border p-3"
+                    style={{
+                      backgroundColor: 'var(--color-navy-900)',
+                      borderColor: 'var(--color-slate-700)',
+                    }}
+                  >
+                    <p className="text-[11px] text-slate-400 uppercase">Cheapest Single Shop</p>
+                    {lowestCombination.cheapestSingleShop ? (
+                      <>
+                        <p className="text-base font-bold font-mono text-slate-100 mt-0.5">
+                          {formatBDT(lowestCombination.cheapestSingleShop.total)}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          All at {lowestCombination.cheapestSingleShop.shopName}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-xs text-slate-400 mt-1">
+                        No single tracked shop lists every selected part
+                      </p>
+                    )}
+                  </div>
+
+                  <div
+                    className="rounded-lg border p-3"
+                    style={{
+                      backgroundColor: 'var(--color-navy-900)',
+                      borderColor: 'var(--color-slate-700)',
+                    }}
+                  >
+                    <p className="text-[11px] text-slate-400 uppercase">Split-Shop Savings</p>
+                    <p className="text-base font-bold font-mono text-blue-300 mt-0.5">
+                      {lowestCombination.cheapestSingleShop
+                        ? formatBDT(lowestCombination.splitVsSingleShopSavings)
+                        : '—'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Compared to single-shop bundle
                     </p>
                   </div>
                 </div>
+
+                {/* Per-part shop breakdown table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead>
+                      <tr className="border-b border-slate-700 text-slate-400">
+                        <th className="py-2 pr-3 font-medium">Part</th>
+                        <th className="py-2 pr-3 font-medium">Selected Model</th>
+                        <th className="py-2 pr-3 font-medium">Lowest Shop</th>
+                        <th className="py-2 pr-3 font-medium">Status</th>
+                        <th className="py-2 text-right font-medium">Price</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800">
+                      {lowestCombination.breakdown.map(row => (
+                        <tr key={row.slotKey}>
+                          <td className="py-2 pr-3 text-slate-400">{row.slotLabel}</td>
+                          <td className="py-2 pr-3 text-slate-200 font-medium">{row.productName}</td>
+                          <td className="py-2 pr-3 text-slate-200">
+                            <span className="inline-flex items-center gap-1">
+                              <Store size={12} className="text-blue-400" />
+                              {row.shopName}
+                            </span>
+                          </td>
+                          <td className="py-2 pr-3">
+                            <Badge variant={row.verified ? 'success' : 'warning'} size="sm">
+                              {row.verified ? 'Verified' : 'Unverified'}
+                            </Badge>
+                          </td>
+                          <td className="py-2 text-right font-mono font-semibold text-emerald-400">
+                            {formatBDT(row.price)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardBody>
+            </Card>
+          ) : (
+            <Card>
+              <CardBody className="py-4 text-xs text-slate-400 flex items-center gap-2">
+                <Store size={14} className="text-slate-500 shrink-0" />
+                <span>{lowestCombination.reason}</span>
               </CardBody>
             </Card>
           )}
         </div>
 
-        {/* ── Right: summary panel ── */}
+        {/* ── Right: Automatic Total & Budget Checker ── */}
         <div className="space-y-4">
-          {/* Price summary */}
           <Card>
-            <CardHeader title="Build Summary" subtitle="Estimated prices (demo data)" />
-            <CardBody className="space-y-3">
-              <div className="flex items-center justify-between py-2 border-b" style={{ borderColor: 'var(--color-slate-700)' }}>
-                <span className="text-sm" style={{ color: 'var(--color-slate-400)' }}>Parts selected</span>
-                <span className="text-sm font-semibold" style={{ color: 'var(--color-slate-100)' }}>{partCount} / {PART_SLOTS.length}</span>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <span className="text-sm" style={{ color: 'var(--color-slate-400)' }}>Lowest total</span>
-                <span className="text-base font-bold" style={{ color: '#4ade80' }}>
-                  {totalLowest > 0 ? fmt(totalLowest) : '—'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm" style={{ color: 'var(--color-slate-400)' }}>Average total</span>
-                <span className="text-sm font-semibold" style={{ color: 'var(--color-slate-200)' }}>
-                  {totalAvg > 0 ? fmt(totalAvg) : '—'}
-                </span>
-              </div>
-
-              {totalLowest > 0 && totalAvg > totalLowest && (
-                <div
-                  className="rounded-lg px-3 py-2 text-xs"
-                  style={{ backgroundColor: 'rgba(74,222,128,0.08)', color: '#4ade80' }}
-                >
-                  Potential savings: {fmt(totalAvg - totalLowest)} by buying at lowest prices
+            <CardHeader
+              title="Build Total & Budget"
+              subtitle="Updates automatically as you select or change parts"
+            />
+            <CardBody className="space-y-4">
+              {/* Totals */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between py-2 border-b border-slate-700">
+                  <span className="text-xs text-slate-400">Components selected</span>
+                  <span className="text-sm font-semibold font-mono text-slate-100">
+                    {totals.selectedCount} / {totals.totalSlots}
+                  </span>
                 </div>
-              )}
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-slate-300">Estimated Build Total</span>
+                  <span className="text-xl font-bold font-mono text-emerald-400">
+                    {totals.totalLowest > 0 ? formatBDT(totals.totalLowest) : '৳0'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-slate-400">Reference Avg Total</span>
+                  <span className="font-mono text-slate-300">
+                    {totals.totalAverage > 0 ? formatBDT(totals.totalAverage) : '৳0'}
+                  </span>
+                </div>
+              </div>
 
-              {/* Required missing alert */}
-              {missingRequired.length > 0 && (
-                <div
-                  className="rounded-lg px-3 py-2 text-xs space-y-0.5"
-                  style={{ backgroundColor: 'rgba(251,146,60,0.1)', color: '#fb923c' }}
+              {/* Budget input */}
+              <div className="pt-3 border-t border-slate-700 space-y-2.5">
+                <label
+                  htmlFor="pc-builder-budget"
+                  className="flex items-center gap-1.5 text-xs font-medium text-slate-300"
                 >
-                  <p className="font-semibold">Missing required parts:</p>
-                  {missingRequired.map((s) => (
-                    <p key={s.key}>• {s.label}</p>
+                  <Wallet size={13} className="text-blue-400" />
+                  Your Budget (BDT)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-mono text-slate-400">
+                    ৳
+                  </span>
+                  <input
+                    id="pc-builder-budget"
+                    type="number"
+                    min="0"
+                    step="1000"
+                    value={budgetInput}
+                    onChange={e => setBudgetInput(e.target.value)}
+                    placeholder="Enter target budget…"
+                    className="w-full pl-7 pr-3 py-2 text-sm rounded-lg border outline-none font-mono"
+                    style={{
+                      backgroundColor: 'var(--color-navy-900)',
+                      borderColor: 'var(--color-slate-700)',
+                      color: 'var(--color-slate-100)',
+                    }}
+                  />
+                </div>
+
+                {/* Preset budget chips */}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {BUDGET_PRESETS.map(preset => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setBudgetInput(String(preset))}
+                      className="px-2 py-1 rounded text-[11px] font-mono bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 cursor-pointer"
+                    >
+                      {formatBDT(preset, true)}
+                    </button>
                   ))}
+                  {budgetInput !== '' && (
+                    <button
+                      type="button"
+                      onClick={() => setBudgetInput('')}
+                      className="px-2 py-1 rounded text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                {/* Budget evaluation result */}
+                {budgetStatus.hasBudget ? (
+                  <div
+                    className={`rounded-lg border p-3 space-y-2 ${
+                      budgetStatus.withinBudget
+                        ? 'border-emerald-500/30 bg-emerald-950/20'
+                        : 'border-rose-500/35 bg-rose-950/25'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold">
+                      <span
+                        className={
+                          budgetStatus.withinBudget ? 'text-emerald-300' : 'text-rose-300'
+                        }
+                      >
+                        {budgetStatus.withinBudget ? 'Within Budget' : 'Over Budget'}
+                      </span>
+                      <span className="font-mono text-slate-200">
+                        {budgetStatus.utilizationPct}% used
+                      </span>
+                    </div>
+
+                    <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.min(100, budgetStatus.utilizationPct)}%`,
+                          backgroundColor: budgetStatus.withinBudget ? '#10b981' : '#ef4444',
+                        }}
+                      />
+                    </div>
+
+                    <p
+                      className={`text-xs font-mono ${
+                        budgetStatus.withinBudget ? 'text-emerald-300' : 'text-rose-300'
+                      }`}
+                    >
+                      {budgetStatus.withinBudget
+                        ? `${formatBDT(budgetStatus.difference)} remaining under ${formatBDT(budgetStatus.budget)}`
+                        : `Exceeds budget by ${formatBDT(budgetStatus.difference)}`}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    Enter a BDT budget above to see whether your build stays within target.
+                  </p>
+                )}
+              </div>
+
+              {/* Missing core parts notice */}
+              {totals.missingCore.length > 0 && (
+                <div className="rounded-lg border border-amber-500/25 bg-amber-950/20 px-3 py-2.5 text-xs text-amber-200 space-y-1">
+                  <p className="font-semibold">Missing Core Components:</p>
+                  <p className="text-slate-300">
+                    {totals.missingCore.map(s => s.label).join(', ')}
+                  </p>
                 </div>
               )}
 
-              <button
-                onClick={() => setShowSummary(!showSummary)}
-                className="w-full flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-medium transition-colors hover:bg-white/5"
-                style={{ borderColor: 'var(--color-slate-700)', color: 'var(--color-slate-300)' }}
-              >
-                {showSummary ? 'Hide' : 'Show'} itemised list
-                {showSummary ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              </button>
-
-              {showSummary && (
-                <div className="space-y-1.5">
-                  {PART_SLOTS.map((slot) => {
-                    const p = selected[slot.key]
-                    if (!p) return null
+              {/* Selected parts summary list */}
+              {totals.selectedCount > 0 && (
+                <div className="pt-2 border-t border-slate-700 space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Selected Parts Breakdown
+                  </p>
+                  {BUILD_SLOTS.map(slot => {
+                    const part = selected[slot.key]
+                    if (!part) return null
                     return (
-                      <div key={slot.key} className="flex items-center justify-between gap-2">
-                        <span className="text-xs truncate" style={{ color: 'var(--color-slate-400)' }}>
-                          {slot.label}
+                      <div key={slot.key} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="text-slate-400 truncate">
+                          {slot.label}: <span className="text-slate-200">{part.model}</span>
                         </span>
-                        <span className="text-xs font-semibold shrink-0" style={{ color: 'var(--color-slate-200)' }}>
-                          {fmt(p.lowestPrice)}
+                        <span className="font-mono font-semibold text-slate-200 shrink-0">
+                          {formatBDT(part.lowestPrice)}
                         </span>
                       </div>
                     )
                   })}
                 </div>
               )}
-
-              <button
-                disabled={missingRequired.length > 0 || partCount === 0}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-opacity"
-                style={{
-                  backgroundColor: missingRequired.length > 0 || partCount === 0 ? 'var(--color-slate-700)' : 'var(--color-accent)',
-                  color: missingRequired.length > 0 || partCount === 0 ? 'var(--color-slate-400)' : '#fff',
-                  cursor: missingRequired.length > 0 || partCount === 0 ? 'not-allowed' : 'pointer',
-                }}
-              >
-                <ShoppingCart size={15} />
-                Save Build
-              </button>
-              <p className="text-xs text-center" style={{ color: 'var(--color-slate-500)' }}>
-                Save is a demo placeholder — no data stored.
-              </p>
-            </CardBody>
-          </Card>
-
-          {/* Quick tips */}
-          <Card>
-            <CardHeader title="Builder Tips" />
-            <CardBody>
-              <ul className="space-y-2">
-                {[
-                  'CPU and motherboard socket must match.',
-                  'RAM generation (DDR4/DDR5) must match your motherboard.',
-                  'PSU wattage should exceed GPU + CPU TDP by ≥20%.',
-                  'Check case clearance for GPU length and CPU cooler height.',
-                  'All prices shown are lowest reported — verify before buying.',
-                ].map((tip, i) => (
-                  <li key={i} className="flex items-start gap-2 text-xs" style={{ color: 'var(--color-slate-400)' }}>
-                    <span style={{ color: 'var(--color-accent)' }}>•</span> {tip}
-                  </li>
-                ))}
-              </ul>
             </CardBody>
           </Card>
         </div>
       </div>
 
-      {/* Part picker modal */}
-      {pickerOpen && (
-        <PartPicker
-          category={pickerOpen}
+      {pickerCategory && (
+        <PartPickerModal
+          category={pickerCategory}
           selected={selected}
           onSelect={handleSelect}
-          onClose={() => setPickerOpen(null)}
+          onClose={() => setPickerCategory(null)}
         />
       )}
     </div>
