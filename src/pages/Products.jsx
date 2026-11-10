@@ -15,16 +15,18 @@ import Card from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import { formatBDT, formatPct } from '../utils/format'
-import { PRODUCT_CATALOG, FILTER_CATEGORIES, SORT_OPTIONS } from '../data/productCatalog'
+import { FILTER_CATEGORIES, SORT_OPTIONS } from '../data/productCatalog'
+import { useCatalogData } from '../hooks'
 import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 
 export default function Products() {
+  const { products, isDemo, loading, error } = useCatalogData()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
   const [sortBy, setSortBy] = useState('price-asc')
 
   const filtered = useMemo(() => {
-    let items = [...PRODUCT_CATALOG]
+    let items = [...products]
 
     // Category filter
     if (category !== 'All') {
@@ -60,31 +62,46 @@ export default function Products() {
     }
 
     return items
-  }, [search, category, sortBy])
+  }, [products, search, category, sortBy])
 
   const categoryCounts = useMemo(() => {
-    const counts = { All: PRODUCT_CATALOG.length }
-    for (const p of PRODUCT_CATALOG) {
+    const counts = { All: products.length }
+    for (const p of products) {
       counts[p.category] = (counts[p.category] || 0) + 1
     }
     return counts
-  }, [])
+  }, [products])
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <PageHeader
         title="Products"
-        subtitle="Browse, search and filter all tracked PC hardware with retail pricing across Bangladesh (Demonstration Data)"
+        subtitle={
+          isDemo
+            ? 'Browse, search and filter all tracked PC hardware (Demonstration Data)'
+            : 'Browse, search and filter tracked PC hardware from approved Supabase price reports'
+        }
         actions={
-          <Link to="/">
-            <Button variant="secondary" size="sm" leftIcon={<Package size={14} />}>
-              Dashboard
-            </Button>
-          </Link>
+          <div className="flex items-center gap-2">
+            <Badge variant={isDemo ? 'warning' : 'success'} size="sm">
+              {isDemo ? 'Demo Mode' : 'Supabase Live'}
+            </Badge>
+            <Link to="/submit-price">
+              <Button variant="secondary" size="sm" leftIcon={<Package size={14} />}>
+                Report Price
+              </Button>
+            </Link>
+          </div>
         }
       />
 
-      <DemoDisclaimerBanner />
+      {isDemo && <DemoDisclaimerBanner />}
+
+      {error && (
+        <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 px-4 py-3 text-xs text-rose-300">
+          {error}
+        </div>
+      )}
 
       {/* ── Toolbar: Search + Sort ── */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -167,7 +184,13 @@ export default function Products() {
       </div>
 
       {/* ── Product Grid ── */}
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 animate-pulse">
+          {Array.from({ length: 8 }).map((_, idx) => (
+            <div key={idx} className="h-52 rounded-xl bg-slate-800/70 border border-slate-700" />
+          ))}
+        </div>
+      ) : filtered.length === 0 ? (
         <Card className="p-12 flex flex-col items-center justify-center gap-3">
           <Package size={40} style={{ color: 'var(--color-slate-600)' }} />
           <p className="text-sm text-slate-400">

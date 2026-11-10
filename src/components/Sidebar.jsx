@@ -2,23 +2,31 @@ import { NavLink } from 'react-router-dom'
 import {
   LayoutDashboard,
   Package,
+  Store,
   ArrowLeftRight,
   TrendingUp,
   Tag,
   Cpu,
   Bell,
+  PlusCircle,
+  ShieldCheck,
+  LogIn,
   X,
   Zap,
 } from 'lucide-react'
+import { useAuth } from '../context/authContextDef'
 
-const navItems = [
+const baseNavItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/products', label: 'Products', icon: Package },
+  { to: '/shops', label: 'Shop Directory', icon: Store },
   { to: '/price-comparison', label: 'Price Comparison', icon: ArrowLeftRight },
   { to: '/market-trends', label: 'Market Trends', icon: TrendingUp },
   { to: '/best-deals', label: 'Best Deals', icon: Tag },
   { to: '/pc-builder', label: 'PC Builder', icon: Cpu },
   { to: '/price-alerts', label: 'Price Alerts', icon: Bell },
+  { to: '/submit-price', label: 'Submit Price', icon: PlusCircle },
+  { to: '/auth', label: 'Account', icon: LogIn },
 ]
 
 export default function Sidebar({ open, onClose }) {
@@ -104,9 +112,14 @@ function Logo() {
 }
 
 function NavItems() {
+  const { isAdmin } = useAuth()
+  const items = isAdmin
+    ? [...baseNavItems, { to: '/admin/reviews', label: 'Admin Review', icon: ShieldCheck }]
+    : baseNavItems
+
   return (
     <ul className="space-y-0.5">
-      {navItems.map(({ to, label, icon: Icon }) => (
+      {items.map(({ to, label, icon: Icon }) => (
         <li key={to}>
           <NavLink
             to={to}

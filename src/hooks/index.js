@@ -1,4 +1,45 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+import { fetchCatalogData } from '../services/catalogService'
+
+/**
+ * useCatalogData – fetches active products, shops, and approved reports
+ * from Supabase when configured, or falls back to local demo catalog.
+ */
+export function useCatalogData() {
+  const [products, setProducts] = useState([])
+  const [shops, setShops] = useState([])
+  const [isDemo, setIsDemo] = useState(true)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  const reload = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    const res = await fetchCatalogData()
+    setProducts(res.products)
+    setShops(res.shops)
+    setIsDemo(res.isDemo)
+    setError(res.error)
+    setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    fetchCatalogData().then(res => {
+      if (!active) return
+      setProducts(res.products)
+      setShops(res.shops)
+      setIsDemo(res.isDemo)
+      setError(res.error)
+      setLoading(false)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  return { products, shops, isDemo, loading, error, reload }
+}
 
 /**
  * useLocalStorage – syncs state with localStorage.

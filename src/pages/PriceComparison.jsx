@@ -12,69 +12,104 @@ import {
   TrendingUp,
   Info,
   ArrowRight,
+  PlusCircle,
 } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import { formatBDT, formatPct } from '../utils/format'
-import { PRODUCT_CATALOG, getShopById } from '../data/productCatalog'
+import { useCatalogData } from '../hooks'
 import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 
 export default function PriceComparison() {
   const [searchParams] = useSearchParams()
   const preselectedId = searchParams.get('product')
 
-  const [selectedId, setSelectedId] = useState(
-    preselectedId && PRODUCT_CATALOG.find(p => p.id === preselectedId)
-      ? preselectedId
-      : PRODUCT_CATALOG[0].id
-  )
+  const { products, shops, isDemo, loading, error } = useCatalogData()
+  const [selectedId, setSelectedId] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
 
-  const activeProduct = PRODUCT_CATALOG.find(p => p.id === selectedId) || PRODUCT_CATALOG[0]
+  const effectiveSelectedId = useMemo(() => {
+    if (products.length === 0) return ''
+    if (selectedId && products.some(p => p.id === selectedId)) return selectedId
+    if (preselectedId) {
+      const match = products.find(p => p.id === preselectedId || p.slug === preselectedId)
+      if (match) return match.id
+    }
+    return products[0].id
+  }, [products, selectedId, preselectedId])
 
-  // Filter product list for selector dropdown
+  const resolveShopName = shopId => shops.find(s => s.id === shopId)?.name ?? shopId
+
+  const activeProduct = products.find(p => p.id === effectiveSelectedId) ?? products[0] ?? null
+
   const productOptions = useMemo(() => {
     const q = searchTerm.trim().toLowerCase()
-    if (!q) return PRODUCT_CATALOG
-    return PRODUCT_CATALOG.filter(
+    if (!q) return products
+    return products.filter(
       p =>
         p.name.toLowerCase().includes(q) ||
         p.model.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q)
     )
-  }, [searchTerm])
+  }, [products, searchTerm])
 
-  // Sort shop prices lowest first
-  const sortedPrices = [...activeProduct.shopPrices].sort((a, b) => a.price - b.price)
+  if (loading) {
+    return (
+      <div className="space-y-6 max-w-7xl mx-auto pb-12 animate-pulse">
+        <div className="h-12 w-64 rounded bg-slate-800" />
+        <div className="h-44 rounded-xl bg-slate-800/70 border border-slate-700" />
+        <div className="h-64 rounded-xl bg-slate-800/70 border border-slate-700" />
+      </div>
+    )
+  }
+
+  if (error || !activeProduct) {
+    return (
+      <div className="space-y-6 max-w-4xl mx-auto pb-12">
+        <PageHeader title="Price Comparison" />
+        <Card>
+          <CardBody className="py-12 text-center text-sm text-slate-400">
+            {error || 'No products found in the catalog.'}
+          </CardBody>
+        </Card>
+      </div>
+    )
+  }
+
+  const sortedPrices = [...(activeProduct.shopPrices ?? [])].sort((a, b) => a.price - b.price)
   const bestPrice = sortedPrices[0]?.price ?? activeProduct.avgPrice
   const worstPrice = sortedPrices[sortedPrices.length - 1]?.price ?? activeProduct.avgPrice
-  const priceDiff = worstPrice - bestPrice
-  const priceDiffPct = ((priceDiff / bestPrice) * 100).toFixed(1)
+  const priceDiff = sortedPrices.length >= 2 ? worstPrice - bestPrice : 0
+  const priceDiffPct = bestPrice > 0 ? ((priceDiff / bestPrice) * 100).toFixed(1) : '0.0'
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <PageHeader
         title="Price Comparison"
-        subtitle="Compare verified retail pricing for the same hardware product across top Bangladesh shops (Demonstration Data)"
+        subtitle={
+          isDemo
+            ? 'Compare retail pricing for the same hardware product across top Bangladesh shops (Demonstration Data)'
+            : 'Compare approved retail pricing across tracked Bangladesh shops'
+        }
         actions={
           <div className="flex items-center gap-2">
-            <Link to="/products">
-              <Button variant="secondary" size="sm" leftIcon={<ArrowLeft size={14} />}>
-                Products
+            <Link to={`/submit-price?product=${activeProduct.id}`}>
+              <Button variant="secondary" size="sm" leftIcon={<PlusCircle size={14} />}>
+                Report Price
               </Button>
             </Link>
-            <Link to="/">
-              <Button variant="ghost" size="sm">
-                Dashboard
+            <Link to="/products">
+              <Button variant="ghost" size="sm" leftIcon={<ArrowLeft size={14} />}>
+                Products
               </Button>
             </Link>
           </div>
         }
       />
 
-      <DemoDisclaimerBanner />
+      {isDemo && <DemoDisclaimerBanner />}
 
       {/* ── Product Selector ── */}
       <Card>
@@ -108,7 +143,7 @@ export default function PriceComparison() {
           {/* Product pill grid */}
           <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto scrollbar-thin pr-1">
             {productOptions.map(p => {
-              const isActive = selectedId === p.id
+              const isActive = effectiveSelectedId === p.id
               return (
                 <button
                   key={p.id}
@@ -141,14 +176,18 @@ export default function PriceComparison() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <SummaryMetric
           label="Lowest Price"
-          value={formatBDT(bestPrice)}
-          sub={getShopById(sortedPrices[0]?.shopId)?.name || '—'}
+          value={bestPrice > 0 ? formatBDT(bestPrice) : '—'}
+          sub={sortedPrices[0] ? resolveShopName(sortedPrices[0].shopId) : '—'}
           accent="#10b981"
         />
         <SummaryMetric
           label="Highest Price"
-          value={formatBDT(worstPrice)}
-          sub={getShopById(sortedPrices[sortedPrices.length - 1]?.shopId)?.name || '—'}
+          value={worstPrice > 0 ? formatBDT(worstPrice) : '—'}
+          sub={
+            sortedPrices[sortedPrices.length - 1]
+              ? resolveShopName(sortedPrices[sortedPrices.length - 1].shopId)
+              : '—'
+          }
           accent="#f59e0b"
         />
         <SummaryMetric
@@ -201,9 +240,9 @@ export default function PriceComparison() {
               </thead>
               <tbody className="divide-y divide-slate-800/80">
                 {sortedPrices.map((sp, idx) => {
-                  const shop = getShopById(sp.shopId)
+                  const shopName = resolveShopName(sp.shopId)
                   const diff = sp.price - activeProduct.avgPrice
-                  const diffPct = ((diff / activeProduct.avgPrice) * 100).toFixed(1)
+                  const diffPct = activeProduct.avgPrice > 0 ? ((diff / activeProduct.avgPrice) * 100).toFixed(1) : '0.0'
                   const isBest = idx === 0
 
                   return (
@@ -217,7 +256,7 @@ export default function PriceComparison() {
                       <td className="px-4 py-3.5">
                         <span className="flex items-center gap-2 font-medium text-slate-200">
                           <Store size={14} className="text-blue-400" />
-                          {shop.name}
+                          {shopName}
                         </span>
                       </td>
 

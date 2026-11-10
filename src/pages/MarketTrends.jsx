@@ -10,12 +10,9 @@ import MarketMoversSection from '../components/dashboard/MarketMoversSection'
 import HistoricalPriceChart from '../components/trends/HistoricalPriceChart'
 import ForecastSection from '../components/trends/ForecastSection'
 import BuyRecommendationCard from '../components/trends/BuyRecommendationCard'
-import {
-  TIME_PERIODS,
-  REFERENCE_DATE,
-  getTrendProducts,
-  getHistoricalRecordsForProduct,
-} from '../data/marketTrendsData'
+import { TIME_PERIODS, REFERENCE_DATE } from '../data/marketTrendsData'
+import { useCatalogData } from '../hooks'
+import { fetchHistoricalObservations } from '../services/catalogService'
 import {
   filterHistoryByPeriod,
   calculatePriceStats,
@@ -27,46 +24,56 @@ import {
 
 export default function MarketTrends() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const products = useMemo(() => getTrendProducts(), [])
+  const { products, isDemo, loading: catalogLoading, error: catalogError } = useCatalogData()
 
-  const initialProductId =
-    searchParams.get('product') && products.some(p => p.id === searchParams.get('product'))
-      ? searchParams.get('product')
-      : products[0]?.id ?? 'prod-1'
-
-  const initialPeriod =
+  const [selectedProductId, setSelectedProductId] = useState('')
+  const [selectedPeriod, setSelectedPeriod] = useState(
     searchParams.get('period') && TIME_PERIODS.some(t => t.id === searchParams.get('period'))
       ? searchParams.get('period')
       : '6m'
-
-  const [selectedProductId, setSelectedProductId] = useState(initialProductId)
-  const [selectedPeriod, setSelectedPeriod] = useState(initialPeriod)
+  )
+  const [todayDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [searchQuery, setSearchQuery] = useState('')
+  const [rawRecords, setRawRecords] = useState([])
   const [isLoading, setIsLoading] = useState(false)
   const loadingTimerRef = useRef(null)
 
-  const triggerLoadingTransition = () => {
-    if (loadingTimerRef.current) clearTimeout(loadingTimerRef.current)
-    setIsLoading(true)
-    loadingTimerRef.current = setTimeout(() => {
-      setIsLoading(false)
-      loadingTimerRef.current = null
-    }, 160)
-  }
+  const effectiveProductId = useMemo(() => {
+    if (products.length === 0) return ''
+    if (selectedProductId && products.some(p => p.id === selectedProductId)) {
+      return selectedProductId
+    }
+    const reqProd = searchParams.get('product')
+    const match = reqProd
+      ? products.find(p => p.id === reqProd || p.slug === reqProd)
+      : null
+    return match ? match.id : products[0].id
+  }, [products, selectedProductId, searchParams])
 
   useEffect(() => {
+    if (!effectiveProductId) return undefined
+    let active = true
+    fetchHistoricalObservations(effectiveProductId).then(res => {
+      if (!active) return
+      setRawRecords(res.records)
+      loadingTimerRef.current = setTimeout(() => {
+        if (active) setIsLoading(false)
+      }, 120)
+    })
     return () => {
+      active = false
       if (loadingTimerRef.current) clearTimeout(loadingTimerRef.current)
     }
-  }, [])
+  }, [effectiveProductId, selectedPeriod])
 
   // Sync URL query params for shareable filters
   useEffect(() => {
+    if (!effectiveProductId) return
     const next = new URLSearchParams()
-    next.set('product', selectedProductId)
+    next.set('product', effectiveProductId)
     next.set('period', selectedPeriod)
     setSearchParams(next, { replace: true })
-  }, [selectedProductId, selectedPeriod, setSearchParams])
+  }, [effectiveProductId, selectedPeriod, setSearchParams])
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -81,8 +88,8 @@ export default function MarketTrends() {
   }, [products, searchQuery])
 
   const activeProduct = useMemo(
-    () => products.find(p => p.id === selectedProductId) ?? products[0],
-    [products, selectedProductId]
+    () => products.find(p => p.id === effectiveProductId) ?? products[0] ?? null,
+    [products, effectiveProductId]
   )
 
   const activePeriodMeta =
@@ -91,8 +98,12 @@ export default function MarketTrends() {
   // Run reusable analysis pipeline
   const analysis = useMemo(() => {
     if (!activeProduct) return null
-    const rawRecords = getHistoricalRecordsForProduct(activeProduct.id)
-    const filteredRecords = filterHistoryByPeriod(rawRecords, selectedPeriod, REFERENCE_DATE)
+    const refDate = isDemo
+      ? REFERENCE_DATE
+      : rawRecords.length > 0
+      ? rawRecords[rawRecords.length - 1].date
+      : todayDate
+    const filteredRecords = filterHistoryByPeriod(rawRecords, selectedPeriod, refDate)
     const stats = calculatePriceStats(filteredRecords)
     const marketStatus = evaluateMarketStatus(stats)
     const forecast = generatePriceForecast(filteredRecords, selectedPeriod)
@@ -114,16 +125,16 @@ export default function MarketTrends() {
       recommendation,
       explanation,
     }
-  }, [activeProduct, selectedPeriod, activePeriodMeta.label])
+  }, [activeProduct, rawRecords, isDemo, todayDate, selectedPeriod, activePeriodMeta.label])
 
   const handleSelectProduct = id => {
+    setIsLoading(true)
     setSelectedProductId(id)
-    triggerLoadingTransition()
   }
 
   const handleSelectPeriod = periodId => {
+    setIsLoading(true)
     setSelectedPeriod(periodId)
-    triggerLoadingTransition()
   }
 
   return (
@@ -149,7 +160,13 @@ export default function MarketTrends() {
         }
       />
 
-      <DemoDisclaimerBanner />
+      {isDemo && <DemoDisclaimerBanner />}
+
+      {catalogError && (
+        <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 px-4 py-3 text-xs text-rose-300">
+          {catalogError}
+        </div>
+      )}
 
       {/* ── Product & Timeframe Controls ── */}
       <Card>
@@ -208,7 +225,7 @@ export default function MarketTrends() {
               </label>
               <select
                 id="trend-product-select"
-                value={selectedProductId}
+                value={effectiveProductId}
                 onChange={e => handleSelectProduct(e.target.value)}
                 disabled={filteredProducts.length === 0}
                 className="w-full px-3 py-2 text-sm rounded-lg border outline-none transition-colors disabled:opacity-50"
@@ -283,7 +300,7 @@ export default function MarketTrends() {
       </Card>
 
       {/* ── Analysis Workspace (Loading / Empty / Data) ── */}
-      {isLoading ? (
+      {catalogLoading || isLoading ? (
         <TrendsSkeleton />
       ) : analysis && analysis.filteredRecords.length === 0 ? (
         <div className="space-y-5">
