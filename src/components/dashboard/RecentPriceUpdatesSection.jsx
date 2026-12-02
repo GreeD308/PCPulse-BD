@@ -15,13 +15,13 @@ import Button from '../ui/Button'
 import { formatBDT } from '../../utils/format'
 import { RECENTLY_UPDATED_PRICES } from '../../data/dashboardData'
 
-export default function RecentPriceUpdatesSection() {
+export default function RecentPriceUpdatesSection({ updates = RECENTLY_UPDATED_PRICES }) {
   const [selectedShop, setSelectedShop] = useState('ALL')
   const [searchTerm, setSearchTerm] = useState('')
 
   const shops = ['ALL', 'Star Tech', 'Ryans Computers', 'Tech Land BD', 'UltraTech BD', 'Skyland Computer BD', 'UCC BD']
 
-  const filteredUpdates = RECENTLY_UPDATED_PRICES.filter(item => {
+  const filteredUpdates = updates.filter(item => {
     const matchesShop = selectedShop === 'ALL' || item.shop === selectedShop
     const matchesSearch =
       searchTerm.trim() === '' ||

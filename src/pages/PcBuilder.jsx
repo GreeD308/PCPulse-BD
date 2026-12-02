@@ -35,7 +35,7 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 import { formatBDT } from '../utils/format'
-import { PRODUCT_CATALOG, BD_SHOPS, getProductById } from '../data/productCatalog'
+import { useCatalogData } from '../hooks'
 import {
   BUILD_SLOTS,
   calculateBuildTotals,
@@ -172,11 +172,11 @@ function SlotRow({ slot, selected, onOpen, onRemove }) {
   )
 }
 
-function PartPickerModal({ category, selected, onSelect, onClose }) {
+function PartPickerModal({ category, selected, productsCatalog, onSelect, onClose }) {
   const [search, setSearch] = useState('')
   const products = useMemo(
     () =>
-      PRODUCT_CATALOG.filter(
+      productsCatalog.filter(
         p =>
           p.category === category &&
           (search === '' ||
@@ -184,7 +184,7 @@ function PartPickerModal({ category, selected, onSelect, onClose }) {
             p.model.toLowerCase().includes(search.toLowerCase()) ||
             p.specs.toLowerCase().includes(search.toLowerCase()))
       ),
-    [category, search]
+    [category, search, productsCatalog]
   )
 
   return (
@@ -278,6 +278,7 @@ function PartPickerModal({ category, selected, onSelect, onClose }) {
 }
 
 export default function PcBuilder() {
+  const { products, shops, isDemo } = useCatalogData()
   const [selected, setSelected] = useState({})
   const [budgetInput, setBudgetInput] = useState('140000')
   const [pickerCategory, setPickerCategory] = useState(null)
@@ -289,8 +290,8 @@ export default function PcBuilder() {
   )
   const compatibility = useMemo(() => checkBasicCompatibility(selected), [selected])
   const lowestCombination = useMemo(
-    () => calculateLowestCostCombination(selected, BD_SHOPS),
-    [selected]
+    () => calculateLowestCostCombination(selected, shops),
+    [selected, shops]
   )
 
   const handleSelect = (category, product) => {
@@ -311,8 +312,8 @@ export default function PcBuilder() {
 
   const handleLoadStarter = () => {
     const next = {}
-    for (const [slotKey, prodId] of Object.entries(SAMPLE_STARTER_IDS)) {
-      const prod = getProductById(prodId)
+    for (const [slotKey, slugOrId] of Object.entries(SAMPLE_STARTER_IDS)) {
+      const prod = products.find(p => p.id === slugOrId || p.slug === slugOrId)
       if (prod) next[slotKey] = prod
     }
     setSelected(next)
@@ -347,7 +348,7 @@ export default function PcBuilder() {
         }
       />
 
-      <DemoDisclaimerBanner />
+      {isDemo && <DemoDisclaimerBanner />}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         {/* ── Left: Component Selector Slots ── */}
@@ -738,6 +739,7 @@ export default function PcBuilder() {
         <PartPickerModal
           category={pickerCategory}
           selected={selected}
+          productsCatalog={products}
           onSelect={handleSelect}
           onClose={() => setPickerCategory(null)}
         />

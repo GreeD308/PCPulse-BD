@@ -20,7 +20,7 @@ import Button from '../components/ui/Button'
 import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 import { formatBDT } from '../utils/format'
 import { BEST_DEALS } from '../data/dashboardData'
-import { PRODUCT_CATALOG, BD_SHOPS } from '../data/productCatalog'
+import { useCatalogData } from '../hooks'
 import { buildDealsDataset, filterDeals } from '../utils/dealsAnalysis'
 
 const DEAL_CATEGORIES = [
@@ -37,9 +37,11 @@ const DEAL_CATEGORIES = [
 ]
 
 export default function BestDeals() {
+  const { products, shops, isDemo, loading, error } = useCatalogData()
+
   const allDeals = useMemo(
-    () => buildDealsDataset(PRODUCT_CATALOG, BEST_DEALS, BD_SHOPS),
-    []
+    () => buildDealsDataset(products, isDemo ? BEST_DEALS : [], shops),
+    [products, shops, isDemo]
   )
 
   const [selectedCategory, setSelectedCategory] = useState('ALL')
@@ -103,7 +105,13 @@ export default function BestDeals() {
         }
       />
 
-      <DemoDisclaimerBanner />
+      {isDemo && <DemoDisclaimerBanner />}
+
+      {error && (
+        <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 px-4 py-3 text-xs text-rose-300">
+          {error}
+        </div>
+      )}
 
       {/* Independent verification caution banner */}
       <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 flex items-start gap-3">
@@ -286,8 +294,14 @@ export default function BestDeals() {
         </CardBody>
       </Card>
 
-      {/* Deals Grid or Empty State */}
-      {filteredDeals.length === 0 ? (
+      {/* Deals Grid or Loading / Empty State */}
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 animate-pulse">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="h-64 rounded-xl bg-slate-800/70 border border-slate-700" />
+          ))}
+        </div>
+      ) : filteredDeals.length === 0 ? (
         <Card>
           <CardBody className="py-14 flex flex-col items-center justify-center text-center gap-3">
             <Tag size={32} className="text-slate-500" />

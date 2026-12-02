@@ -3,7 +3,7 @@ import Card from '../ui/Card'
 import Badge from '../ui/Badge'
 import { SUMMARY_STATS } from '../../data/dashboardData'
 
-export default function DashboardStats() {
+export default function DashboardStats({ stats = SUMMARY_STATS }) {
   const getIcon = (iconName) => {
     switch (iconName) {
       case 'Package':
@@ -21,7 +21,7 @@ export default function DashboardStats() {
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      {SUMMARY_STATS.map(stat => {
+      {stats.map(stat => {
         return (
           <Card
             key={stat.id}

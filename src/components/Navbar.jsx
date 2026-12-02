@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { Menu, Search, Sun, Moon, User, Zap } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Menu, Search, Sun, Moon, User, Zap, ShieldCheck, LogIn } from 'lucide-react'
+import { useAuth } from '../context/authContextDef'
 
 export default function Navbar({ onMenuClick }) {
   const [dark, setDark] = useState(true)
+  const { isDemoMode, isAuthenticated, user, profile, isAdmin } = useAuth()
 
   return (
     <header
@@ -59,6 +62,17 @@ export default function Navbar({ onMenuClick }) {
       </div>
 
       <div className="flex items-center gap-2 ml-auto">
+        {/* Mode indicator pill */}
+        <span
+          className={`hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+            isDemoMode
+              ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+              : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+          }`}
+        >
+          {isDemoMode ? 'Demo Mode' : 'Supabase Live'}
+        </span>
+
         {/* Theme toggle */}
         <button
           id="theme-toggle"
@@ -70,21 +84,35 @@ export default function Navbar({ onMenuClick }) {
           {dark ? <Sun size={18} /> : <Moon size={18} />}
         </button>
 
-        {/* Profile */}
-        <div
-          className="flex items-center justify-center w-8 h-8 rounded-full border cursor-pointer"
+        {/* Auth / Profile Link */}
+        <Link
+          to="/auth"
+          id="profile-avatar"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-white/5"
           style={{
             backgroundColor: 'var(--color-slate-800)',
             borderColor: 'var(--color-slate-600)',
-            color: 'var(--color-slate-300)',
+            color: 'var(--color-slate-200)',
           }}
-          id="profile-avatar"
-          role="button"
-          tabIndex={0}
-          aria-label="Profile"
         >
-          <User size={16} />
-        </div>
+          {isAuthenticated ? (
+            <>
+              {isAdmin ? (
+                <ShieldCheck size={14} className="text-emerald-400" />
+              ) : (
+                <User size={14} className="text-blue-400" />
+              )}
+              <span className="hidden sm:inline max-w-[120px] truncate">
+                {profile?.full_name || user?.email}
+              </span>
+            </>
+          ) : (
+            <>
+              <LogIn size={14} className="text-slate-400" />
+              <span className="hidden sm:inline">{isDemoMode ? 'Account (Demo)' : 'Sign In'}</span>
+            </>
+          )}
+        </Link>
       </div>
     </header>
   )
