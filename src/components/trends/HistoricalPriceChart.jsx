@@ -12,8 +12,14 @@ import { TrendingDown, TrendingUp, Minus, Calendar, BarChart3, Info } from 'luci
 import Card, { CardHeader, CardBody } from '../ui/Card'
 import Badge from '../ui/Badge'
 import { formatBDT, formatPct } from '../../utils/format'
+import { useTheme } from '../../context/themeContextDef'
 
 export default function HistoricalPriceChart({ product, records, stats, periodLabel }) {
+  const { isDark } = useTheme()
+  const gridStroke = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)'
+  const axisStroke = isDark ? '#64748b' : '#94a3b8'
+  const tickFill = isDark ? '#94a3b8' : '#475569'
+  const tickLineStroke = isDark ? '#334155' : '#cbd5e1'
   if (!records || records.length === 0 || !stats) {
     return (
       <Card>
@@ -114,19 +120,19 @@ export default function HistoricalPriceChart({ product, records, stats, periodLa
         <div className="w-full h-[320px] pt-2">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={records} margin={{ top: 12, right: 16, left: -4, bottom: 4 }}>
-              <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
               <XAxis
                 dataKey="label"
-                stroke="#64748b"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
-                tickLine={{ stroke: '#334155' }}
+                stroke={axisStroke}
+                tick={{ fill: tickFill, fontSize: 11 }}
+                tickLine={{ stroke: tickLineStroke }}
                 minTickGap={20}
               />
               <YAxis
-                stroke="#64748b"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
+                stroke={axisStroke}
+                tick={{ fill: tickFill, fontSize: 11 }}
                 tickFormatter={val => formatBDT(val, true)}
-                tickLine={{ stroke: '#334155' }}
+                tickLine={{ stroke: tickLineStroke }}
                 domain={[
                   dataMin => Math.max(0, Math.floor(dataMin * 0.97)),
                   dataMax => Math.ceil(dataMax * 1.03),
@@ -135,19 +141,19 @@ export default function HistoricalPriceChart({ product, records, stats, periodLa
               <Tooltip content={<HistoricalTooltip average={stats.average} />} />
               <ReferenceLine
                 y={stats.average}
-                stroke="#94a3b8"
+                stroke={tickFill}
                 strokeDasharray="4 4"
                 label={{
                   value: `Avg ${formatBDT(stats.average, true)}`,
                   position: 'insideTopRight',
-                  fill: '#94a3b8',
+                  fill: tickFill,
                   fontSize: 11,
                 }}
               />
               <Line
                 type="monotone"
                 dataKey="price"
-                name="Sampled Price"
+                name="Approved Price"
                 stroke="#3b82f6"
                 strokeWidth={2.5}
                 dot={{ r: 3.5, fill: '#3b82f6', strokeWidth: 0 }}
@@ -161,7 +167,7 @@ export default function HistoricalPriceChart({ product, records, stats, periodLa
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 pt-3 border-t border-slate-700/50">
           <span className="flex items-center gap-1.5">
             <Info size={13} className="text-slate-500 shrink-0" />
-            Historical observations reflect simulated retail samples, not live store feeds.
+            Historical observations reflect approved price records saved in Supabase.
           </span>
           <span className="font-mono text-[11px] text-slate-400">
             Span: {records[0].date} → {records[records.length - 1].date}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
 import Sidebar from '../components/Sidebar'
 import Navbar from '../components/Navbar'
@@ -27,7 +27,9 @@ export default function AppLayout() {
           className="flex-1 overflow-y-auto p-4 sm:p-6"
           style={{ backgroundColor: 'var(--color-navy-950)' }}
         >
-          <Outlet />
+          <Suspense fallback={<div className="py-16 text-center text-sm text-slate-400" role="status">Loading…</div>}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

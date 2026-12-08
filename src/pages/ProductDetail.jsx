@@ -18,7 +18,6 @@ import {
   Cpu,
   Bell,
   ArrowRight,
-  Info,
   Calendar,
   PlusCircle,
 } from 'lucide-react'
@@ -28,17 +27,18 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import { formatBDT, formatPct } from '../utils/format'
 import { useAuth } from '../context/authContextDef'
+import { useTheme } from '../context/themeContextDef'
 import { fetchProductDetail } from '../services/catalogService'
 import { createPriceAlert } from '../services/priceAlertService'
 
 export default function ProductDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { user, isAuthenticated, isDemoMode } = useAuth()
+  const { user, isAuthenticated } = useAuth()
+  const { isDark } = useTheme()
 
   const [product, setProduct] = useState(null)
   const [shops, setShops] = useState([])
-  const [isDemo, setIsDemo] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -51,7 +51,6 @@ export default function ProductDetail() {
       if (!active) return
       setProduct(res.product)
       setShops(res.shops)
-      setIsDemo(res.isDemo)
       setError(res.error)
       setLoading(false)
     })
@@ -67,7 +66,7 @@ export default function ProductDetail() {
     if (!product) return
     setAlertFeedback(null)
 
-    if (!isDemoMode && !isAuthenticated) {
+    if (!isAuthenticated) {
       navigate('/auth')
       return
     }
@@ -169,13 +168,6 @@ export default function ProductDetail() {
         }
       />
 
-      {isDemo && (
-        <div className="rounded-lg border border-blue-500/20 bg-blue-950/30 px-4 py-2.5 flex items-center gap-2 text-xs text-blue-300">
-          <Info size={14} className="shrink-0" />
-          All prices and reports on this page are simulated demonstration data in BDT.
-        </div>
-      )}
-
       {/* Key Metrics Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
@@ -227,7 +219,7 @@ export default function ProductDetail() {
               className="w-full"
               onClick={() => {
                 setAddedToBuilder(true)
-                navigate('/pc-builder')
+                navigate(`/pc-builder?add=${encodeURIComponent(product.id)}`)
               }}
             >
               Open in PC Builder
@@ -259,11 +251,7 @@ export default function ProductDetail() {
       <Card>
         <CardHeader
           title="Price History"
-          subtitle={
-            isDemo
-              ? 'Simulated monthly average prices in Bangladeshi Taka (BDT)'
-              : 'Historical approved price averages in BDT'
-          }
+          subtitle="Historical approved price averages in BDT"
           action={
             <Badge variant="info" size="sm">
               <Calendar size={11} className="mr-1" />
@@ -286,18 +274,22 @@ export default function ProductDetail() {
                       <stop offset="95%" stopColor="#3b82f6" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid
+                    stroke={isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)'}
+                    strokeDasharray="3 3"
+                    vertical={false}
+                  />
                   <XAxis
                     dataKey="month"
-                    stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 12 }}
-                    tickLine={{ stroke: '#334155' }}
+                    stroke={isDark ? '#64748b' : '#94a3b8'}
+                    tick={{ fill: isDark ? '#94a3b8' : '#475569', fontSize: 12 }}
+                    tickLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
                   />
                   <YAxis
-                    stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 12 }}
+                    stroke={isDark ? '#64748b' : '#94a3b8'}
+                    tick={{ fill: isDark ? '#94a3b8' : '#475569', fontSize: 12 }}
                     tickFormatter={v => formatBDT(v, true)}
-                    tickLine={{ stroke: '#334155' }}
+                    tickLine={{ stroke: isDark ? '#334155' : '#cbd5e1' }}
                     domain={['dataMin - 1000', 'dataMax + 1000']}
                   />
                   <Tooltip content={<PriceTooltip />} />

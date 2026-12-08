@@ -12,13 +12,15 @@ const PERIOD_DAYS = {
   '3m': 90,
   '6m': 180,
   '1y': 365,
+  '2y': 730,
 }
 
 const FORECAST_STEP_LABELS = {
   '30d': ['+10 Days (Est.)', '+20 Days (Est.)', '+30 Days (Est.)'],
   '3m': ['+2 Wks (Est.)', '+4 Wks (Est.)', '+6 Wks (Est.)'],
-  '6m': ['Dec 2026 (Est.)', 'Jan 2027 (Est.)', 'Feb 2027 (Est.)'],
-  '1y': ['Dec 2026 (Est.)', 'Jan 2027 (Est.)', 'Feb 2027 (Est.)'],
+  '6m': ['Q1 2027 (Est.)', 'Q2 2027 (Est.)', 'Q3 2027 (Est.)'],
+  '1y': ['Q1 2027 (Est.)', 'Q2 2027 (Est.)', 'Q3 2027 (Est.)'],
+  '2y': ['Q1 2027 (Est.)', 'Q2 2027 (Est.)', 'Q3 2027 (Est.)'],
 }
 
 /**

@@ -8,7 +8,7 @@
 export const EXCEPTIONAL_DISCOUNT_THRESHOLD_PCT = 10
 
 /**
- * Build unified deal records from existing mock datasets (`PRODUCT_CATALOG` and `BEST_DEALS`).
+ * Build unified deal records from Supabase catalog products and approved deals.
  *
  * - For each product in `PRODUCT_CATALOG`, identifies its lowest reported shop offer
  *   and compares it against `product.avgPrice`.

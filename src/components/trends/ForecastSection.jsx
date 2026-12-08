@@ -14,8 +14,15 @@ import { AlertCircle, Compass, Info, Sparkles } from 'lucide-react'
 import Card, { CardHeader, CardBody } from '../ui/Card'
 import Badge from '../ui/Badge'
 import { formatBDT, formatPct } from '../../utils/format'
+import { useTheme } from '../../context/themeContextDef'
 
 export default function ForecastSection({ forecast, periodLabel }) {
+  const { isDark } = useTheme()
+  const gridStroke = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)'
+  const axisStroke = isDark ? '#64748b' : '#94a3b8'
+  const tickFill = isDark ? '#94a3b8' : '#475569'
+  const tickLineStroke = isDark ? '#334155' : '#cbd5e1'
+  const legendColor = isDark ? '#cbd5e1' : '#334155'
   if (!forecast) return null
 
   return (
@@ -114,19 +121,19 @@ export default function ForecastSection({ forecast, periodLabel }) {
                   data={forecast.chartSeries}
                   margin={{ top: 14, right: 16, left: -4, bottom: 4 }}
                 >
-                  <CartesianGrid stroke="rgba(255,255,255,0.06)" strokeDasharray="3 3" vertical={false} />
+                  <CartesianGrid stroke={gridStroke} strokeDasharray="3 3" vertical={false} />
                   <XAxis
                     dataKey="label"
-                    stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
-                    tickLine={{ stroke: '#334155' }}
+                    stroke={axisStroke}
+                    tick={{ fill: tickFill, fontSize: 11 }}
+                    tickLine={{ stroke: tickLineStroke }}
                     minTickGap={18}
                   />
                   <YAxis
-                    stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
+                    stroke={axisStroke}
+                    tick={{ fill: tickFill, fontSize: 11 }}
                     tickFormatter={val => formatBDT(val, true)}
-                    tickLine={{ stroke: '#334155' }}
+                    tickLine={{ stroke: tickLineStroke }}
                     domain={[
                       dataMin => Math.max(0, Math.floor(dataMin * 0.96)),
                       dataMax => Math.ceil(dataMax * 1.04),
@@ -135,7 +142,7 @@ export default function ForecastSection({ forecast, periodLabel }) {
                   <Tooltip content={<ForecastTooltip />} />
                   <Legend
                     wrapperStyle={{ paddingTop: '12px', fontSize: '12px' }}
-                    formatter={value => <span style={{ color: '#cbd5e1' }}>{value}</span>}
+                    formatter={value => <span style={{ color: legendColor }}>{value}</span>}
                   />
                   <ReferenceLine
                     x={forecast.anchorLabel}
@@ -162,7 +169,7 @@ export default function ForecastSection({ forecast, periodLabel }) {
                   <Line
                     type="monotone"
                     dataKey="historicalPrice"
-                    name="Historical (Sampled)"
+                    name="Historical (Approved)"
                     stroke="#3b82f6"
                     strokeWidth={2.5}
                     dot={{ r: 3, fill: '#3b82f6', strokeWidth: 0 }}
@@ -189,7 +196,7 @@ export default function ForecastSection({ forecast, periodLabel }) {
             <div className="rounded-lg border border-amber-500/25 bg-amber-950/20 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-200/90">
               <Info size={15} className="text-amber-400 shrink-0 mt-0.5" />
               <span>
-                <strong>Estimate Only — Not a Guarantee:</strong> Solid blue points show simulated historical samples.
+                <strong>Estimate Only — Not a Guarantee:</strong> Solid blue points show approved historical records from Supabase.
                 Dashed amber points and the shaded band show a statistical linear baseline extrapolation with
                 residual error (±{forecast.uncertaintyPct}%). Actual prices can diverge due to stock changes, promotions,
                 or currency fluctuations.

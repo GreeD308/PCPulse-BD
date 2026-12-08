@@ -91,6 +91,15 @@ export function validatePriceReportInput({
     }
   }
 
+  let cleanSourceUrl = String(arguments[0]?.sourceUrl ?? '').trim()
+  if (cleanSourceUrl) {
+    if (!/^https?:\/\//i.test(cleanSourceUrl)) {
+      errors.sourceUrl = 'Source URL must begin with http:// or https://'
+    } else if (cleanSourceUrl.length > 300) {
+      errors.sourceUrl = 'Source URL must be 300 characters or less.'
+    }
+  }
+
   return {
     valid: Object.keys(errors).length === 0,
     errors,
@@ -101,6 +110,7 @@ export function validatePriceReportInput({
       stockStatus,
       warranty: cleanWarranty,
       reportedAt: parsedDateIso,
+      sourceUrl: cleanSourceUrl || null,
       notes: cleanNotes || null,
     },
   }

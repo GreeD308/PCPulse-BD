@@ -11,6 +11,7 @@ import {
   PlusCircle,
   ShieldCheck,
   LogIn,
+  User,
   X,
   Zap,
 } from 'lucide-react'
@@ -65,7 +66,7 @@ export default function Sidebar({ open, onClose }) {
           </button>
         </div>
         <nav className="flex-1 overflow-y-auto py-4 px-3">
-          <NavItems />
+          <NavItems onItemClick={onClose} />
         </nav>
       </aside>
     </>
@@ -111,11 +112,15 @@ function Logo() {
   )
 }
 
-function NavItems() {
-  const { isAdmin } = useAuth()
-  const items = isAdmin
-    ? [...baseNavItems, { to: '/admin/reviews', label: 'Admin Review', icon: ShieldCheck }]
-    : baseNavItems
+function NavItems({ onItemClick }) {
+  const { isAuthenticated, isAdmin } = useAuth()
+  const items = [...baseNavItems]
+  if (isAuthenticated) {
+    items.push({ to: '/profile', label: 'My Profile', icon: User })
+  }
+  if (isAdmin) {
+    items.push({ to: '/admin', label: 'Admin Panel', icon: ShieldCheck })
+  }
 
   return (
     <ul className="space-y-0.5">
@@ -124,6 +129,7 @@ function NavItems() {
           <NavLink
             to={to}
             end={to === '/'}
+            onClick={onItemClick}
             className={({ isActive }) =>
               `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 ${
                 isActive

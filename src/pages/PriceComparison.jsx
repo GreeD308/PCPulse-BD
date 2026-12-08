@@ -20,13 +20,12 @@ import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import { formatBDT, formatPct } from '../utils/format'
 import { useCatalogData } from '../hooks'
-import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 
 export default function PriceComparison() {
   const [searchParams] = useSearchParams()
   const preselectedId = searchParams.get('product')
 
-  const { products, shops, isDemo, loading, error } = useCatalogData()
+  const { products, shops, loading, error } = useCatalogData()
   const [selectedId, setSelectedId] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
 
@@ -88,11 +87,7 @@ export default function PriceComparison() {
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <PageHeader
         title="Price Comparison"
-        subtitle={
-          isDemo
-            ? 'Compare retail pricing for the same hardware product across top Bangladesh shops (Demonstration Data)'
-            : 'Compare approved retail pricing across tracked Bangladesh shops'
-        }
+        subtitle="Compare approved retail pricing across tracked Bangladesh shops"
         actions={
           <div className="flex items-center gap-2">
             <Link to={`/submit-price?product=${activeProduct.id}`}>
@@ -108,8 +103,6 @@ export default function PriceComparison() {
           </div>
         }
       />
-
-      {isDemo && <DemoDisclaimerBanner />}
 
       {/* ── Product Selector ── */}
       <Card>
@@ -337,7 +330,7 @@ export default function PriceComparison() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-400 pt-3 mt-3 border-t border-slate-700/50 gap-2">
             <span className="flex items-center gap-1.5">
               <Info size={13} className="text-slate-500" />
-              All prices are simulated demo figures in BDT. Report dates reflect crawler sample timestamps.
+              Prices in BDT from approved Supabase price reports. Dates reflect when each price was recorded.
             </span>
             <span className="font-mono text-[11px] text-slate-500">
               {sortedPrices.filter(sp => sp.verified).length}/{sortedPrices.length} reports verified

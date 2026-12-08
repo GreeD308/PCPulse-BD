@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Search,
   ArrowRight,
@@ -15,15 +15,41 @@ import Card from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
 import { formatBDT, formatPct } from '../utils/format'
-import { FILTER_CATEGORIES, SORT_OPTIONS } from '../data/productCatalog'
+import { DEFAULT_CATEGORIES, SORT_OPTIONS } from '../data/constants'
 import { useCatalogData } from '../hooks'
-import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 
 export default function Products() {
-  const { products, isDemo, loading, error } = useCatalogData()
-  const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('All')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { products, categories: dbCategories, loading, error } = useCatalogData()
+  const FILTER_CATEGORIES = useMemo(() => {
+    const names = dbCategories.length > 0 ? dbCategories.map(c => c.name) : DEFAULT_CATEGORIES
+    const inUse = products.map(p => p.category).filter(c => c && !names.includes(c))
+    return ['All', ...names, ...new Set(inUse)]
+  }, [dbCategories, products])
+  const [searchOverride, setSearchOverride] = useState(null)
+  const [categoryOverride, setCategoryOverride] = useState(null)
   const [sortBy, setSortBy] = useState('price-asc')
+
+  const urlQuery = searchParams.get('q') ?? ''
+  const urlCategory = searchParams.get('category') ?? ''
+  const search = searchOverride !== null ? searchOverride : urlQuery
+  const category = categoryOverride !== null ? categoryOverride : (urlCategory || 'All')
+
+  const setCategory = nextCategory => {
+    setCategoryOverride(nextCategory)
+    if (urlCategory) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('category')
+      setSearchParams(next, { replace: true })
+    }
+  }
+
+  const handleSearchChange = val => {
+    setSearchOverride(val)
+    if (urlQuery) {
+      setSearchParams({}, { replace: true })
+    }
+  }
 
   const filtered = useMemo(() => {
     let items = [...products]
@@ -76,15 +102,11 @@ export default function Products() {
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       <PageHeader
         title="Products"
-        subtitle={
-          isDemo
-            ? 'Browse, search and filter all tracked PC hardware (Demonstration Data)'
-            : 'Browse, search and filter tracked PC hardware from approved Supabase price reports'
-        }
+        subtitle="Browse, search and filter tracked PC hardware from approved Supabase price reports"
         actions={
           <div className="flex items-center gap-2">
-            <Badge variant={isDemo ? 'warning' : 'success'} size="sm">
-              {isDemo ? 'Demo Mode' : 'Supabase Live'}
+            <Badge variant="success" size="sm">
+              Supabase Live
             </Badge>
             <Link to="/submit-price">
               <Button variant="secondary" size="sm" leftIcon={<Package size={14} />}>
@@ -94,8 +116,6 @@ export default function Products() {
           </div>
         }
       />
-
-      {isDemo && <DemoDisclaimerBanner />}
 
       {error && (
         <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 px-4 py-3 text-xs text-rose-300">
@@ -115,7 +135,7 @@ export default function Products() {
             type="text"
             placeholder="Search by product name, model or brand…"
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={e => handleSearchChange(e.target.value)}
             className="w-full pl-9 pr-4 py-2 text-sm rounded-lg border outline-none transition-colors"
             style={{
               backgroundColor: 'var(--color-navy-800)',
@@ -200,7 +220,7 @@ export default function Products() {
             variant="ghost"
             size="sm"
             onClick={() => {
-              setSearch('')
+              handleSearchChange('')
               setCategory('All')
             }}
           >

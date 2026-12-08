@@ -15,12 +15,10 @@ import PageHeader from '../components/ui/PageHeader'
 import Card, { CardBody } from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
-import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 import { fetchShopsDirectory } from '../services/catalogService'
 
 export default function Shops() {
   const [shops, setShops] = useState([])
-  const [isDemo, setIsDemo] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [search, setSearch] = useState('')
@@ -30,7 +28,6 @@ export default function Shops() {
     fetchShopsDirectory().then(res => {
       if (!active) return
       setShops(res.shops)
-      setIsDemo(res.isDemo)
       setError(res.error)
       setLoading(false)
     })
@@ -57,8 +54,8 @@ export default function Shops() {
         subtitle="Tracked Bangladesh PC hardware retailers, approved price report coverage, and verified offer counts"
         actions={
           <div className="flex items-center gap-2">
-            <Badge variant={isDemo ? 'warning' : 'success'} size="sm">
-              {isDemo ? 'Demo Mode' : 'Supabase Live'}
+            <Badge variant="success" size="sm">
+              Supabase Live
             </Badge>
             <Link to="/submit-price">
               <Button size="sm" rightIcon={<ArrowRight size={13} />}>
@@ -68,8 +65,6 @@ export default function Shops() {
           </div>
         }
       />
-
-      {isDemo && <DemoDisclaimerBanner />}
 
       {/* Search bar */}
       <div className="relative max-w-md">

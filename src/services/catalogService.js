@@ -1,11 +1,11 @@
 /**
- * Catalog, Shop Directory, and Historical Price Service.
- * Uses Supabase when configured; seamlessly falls back to local mock data in Demo Mode.
+ * Catalog, Categories, Shop Directory, Approved Deals, and Historical Price Service.
+ * Connects directly to Supabase (no mock data fallback).
  */
 
-import { supabase, isSupabaseConfigured } from '../lib/supabaseClient.js'
-import { PRODUCT_CATALOG, BD_SHOPS } from '../data/productCatalog.js'
-import { HISTORICAL_PRICE_RECORDS } from '../data/marketTrendsData.js'
+import { supabase, supabaseConfigError } from '../lib/supabaseClient.js'
+import { recomputeAllProductMetrics } from '../utils/adminAutomation.js'
+import { fetchAllRows } from '../lib/supabaseQuery.js'
 
 function formatDisplayDate(isoOrDate) {
   if (!isoOrDate) return 'Not specified'
@@ -18,14 +18,8 @@ function formatDisplayDate(isoOrDate) {
   })
 }
 
-function toMonthKey(isoOrDate) {
-  const dt = new Date(isoOrDate)
-  if (Number.isNaN(dt.getTime())) return 'Unknown'
-  return dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-}
-
 /**
- * Aggregate approved price_reports into the normalized product/shop shape used by the UI.
+ * Aggregate approved price_reports into normalized product/shop objects for public UI.
  */
 export function normalizeSupabaseCatalog(productsRows = [], shopsRows = [], approvedReports = []) {
   const shops = shopsRows.map(s => ({
@@ -34,139 +28,72 @@ export function normalizeSupabaseCatalog(productsRows = [], shopsRows = [], appr
     name: s.name,
     shortName: s.short_name || s.name,
     city: s.city || 'Dhaka',
+    address: s.address || '',
+    contact: s.contact || '',
     websiteUrl: s.website_url || null,
+    verified: s.verified === true,
     isActive: s.is_active !== false,
   }))
 
-  const reportsByProduct = new Map()
-  for (const r of approvedReports) {
-    if (r.status !== 'approved') continue
-    if (!reportsByProduct.has(r.product_id)) {
-      reportsByProduct.set(r.product_id, [])
-    }
-    reportsByProduct.get(r.product_id).push(r)
-  }
+  const activeProducts = productsRows.map(prod => ({
+    id: prod.id,
+    slug: prod.slug,
+    name: prod.name,
+    brand: prod.brand,
+    model: prod.model,
+    category: prod.category,
+    tier: prod.tier || 'Standard',
+    specs: prod.specs || '',
+    imageUrl: prod.image_url || '',
+  }))
 
-  const products = productsRows.map(prod => {
-    const productReports = [...(reportsByProduct.get(prod.id) ?? [])].sort(
-      (a, b) => new Date(b.reported_at).getTime() - new Date(a.reported_at).getTime()
-    )
+  const computedProducts = recomputeAllProductMetrics(
+    activeProducts,
+    approvedReports.filter(r => r.status === 'approved')
+  )
 
-    // Latest approved price per shop
-    const latestByShop = new Map()
-    for (const r of productReports) {
-      if (!latestByShop.has(r.shop_id)) {
-        latestByShop.set(r.shop_id, {
-          reportId: r.id,
-          shopId: r.shop_id,
-          price: r.price,
-          stock: r.stock_status,
-          warranty: r.warranty || 'Official Warranty',
-          reportDate: formatDisplayDate(r.reported_at),
-          reportedAt: r.reported_at,
-          verified: r.verified === true,
-          evidencePath: r.evidence_path || null,
-        })
-      }
-    }
-
-    const shopPrices = Array.from(latestByShop.values())
-    const pricesOnly = shopPrices.map(sp => sp.price)
-    const avgPrice =
-      pricesOnly.length > 0
-        ? Math.round(pricesOnly.reduce((sum, p) => sum + p, 0) / pricesOnly.length)
-        : 0
-    const lowestPrice = pricesOnly.length > 0 ? Math.min(...pricesOnly) : 0
-    const highestPrice = pricesOnly.length > 0 ? Math.max(...pricesOnly) : 0
-
-    // Monthly aggregate history from approved reports
-    const monthlyBuckets = new Map()
-    const chronological = [...productReports].sort(
-      (a, b) => new Date(a.reported_at).getTime() - new Date(b.reported_at).getTime()
-    )
-    for (const r of chronological) {
-      const mKey = toMonthKey(r.reported_at)
-      if (!monthlyBuckets.has(mKey)) monthlyBuckets.set(mKey, [])
-      monthlyBuckets.get(mKey).push(r.price)
-    }
-
-    const priceHistory = Array.from(monthlyBuckets.entries()).map(([month, vals]) => ({
-      month,
-      avg: Math.round(vals.reduce((a, b) => a + b, 0) / vals.length),
-    }))
-
-    // Compute 30d change from earliest vs latest report inside last 30 days
-    let change30d = 0
-    if (chronological.length >= 2) {
-      const latest = chronological[chronological.length - 1]
-      const cutoff = new Date(latest.reported_at).getTime() - 30 * 24 * 60 * 60 * 1000
-      const recent = chronological.filter(r => new Date(r.reported_at).getTime() >= cutoff)
-      const baseline = recent.length >= 2 ? recent[0] : chronological[chronological.length - 2]
-      if (baseline.price > 0) {
-        change30d = Number((((latest.price - baseline.price) / baseline.price) * 100).toFixed(1))
-      }
-    }
-
-    const observationCount = productReports.length
-
-    return {
-      id: prod.id,
-      slug: prod.slug,
-      name: prod.name,
-      brand: prod.brand,
-      model: prod.model,
-      category: prod.category,
-      specs: prod.specs || '',
-      avgPrice,
-      lowestPrice,
-      highestPrice,
-      change30d,
-      shopPrices,
-      priceHistory,
-      observationCount,
-      approvedReports: chronological.map(r => ({
-        date: String(r.reported_at).slice(0, 10),
-        label: formatDisplayDate(r.reported_at),
-        price: r.price,
-      })),
-    }
-  })
-
-  return { products, shops }
+  return { products: computedProducts, shops }
 }
 
 /**
- * Fetch active products, shops, and approved price reports.
+ * Fetch active products, categories, shops, approved price_reports, and approved unexpired deals.
  */
 export async function fetchCatalogData(client = supabase) {
-  if (!client || (!isSupabaseConfigured && client === supabase)) {
+  if (!client) {
     return {
-      products: PRODUCT_CATALOG.map(p => ({
-        ...p,
-        slug: p.id,
-        observationCount: (HISTORICAL_PRICE_RECORDS[p.id] ?? []).length,
-      })),
-      shops: BD_SHOPS.map(s => ({ ...s, slug: s.id, isActive: true })),
-      isDemo: true,
-      error: null,
+      products: [],
+      shops: [],
+      categories: [],
+      deals: [],
+      error: supabaseConfigError,
     }
   }
 
   try {
-    const [productsRes, shopsRes, reportsRes] = await Promise.all([
+    const [productsRes, shopsRes, categoriesRes, reportsRes, dealsRes] = await Promise.all([
       client.from('products').select('*').eq('is_active', true).order('name', { ascending: true }),
       client.from('shops').select('*').eq('is_active', true).order('name', { ascending: true }),
+      client.from('categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+      fetchAllRows(() =>
+        client
+          .from('price_reports')
+          .select(
+            'id, product_id, shop_id, price, stock_status, warranty, reported_at, status, verified, evidence_path, source_url'
+          )
+          .eq('status', 'approved')
+          .order('reported_at', { ascending: false })
+          .order('id', { ascending: true })
+      ),
       client
-        .from('price_reports')
-        .select('id, product_id, shop_id, price, stock_status, warranty, reported_at, status, verified, evidence_path')
+        .from('deals')
+        .select('*')
         .eq('status', 'approved')
-        .order('reported_at', { ascending: false }),
+        .order('discount_pct', { ascending: false }),
     ])
 
-    const firstError = productsRes.error || shopsRes.error || reportsRes.error
-    if (firstError) {
-      throw firstError
-    }
+    const firstError =
+      productsRes.error || shopsRes.error || categoriesRes.error || reportsRes.error || dealsRes.error
+    if (firstError) throw firstError
 
     const { products, shops } = normalizeSupabaseCatalog(
       productsRes.data ?? [],
@@ -174,18 +101,27 @@ export async function fetchCatalogData(client = supabase) {
       reportsRes.data ?? []
     )
 
+    const nowMs = Date.now()
+    const activeDeals = (dealsRes.data ?? []).filter(
+      d => !d.expires_at || new Date(d.expires_at).getTime() > nowMs
+    )
+
     return {
       products,
       shops,
-      isDemo: false,
+      categories: categoriesRes.data ?? [],
+      deals: activeDeals,
+      reports: reportsRes.data ?? [],
       error: null,
     }
   } catch (err) {
     return {
       products: [],
       shops: [],
-      isDemo: false,
-      error: err?.message || 'Failed to load catalog from Supabase.',
+      categories: [],
+      deals: [],
+      reports: [],
+      error: err?.message || 'Failed to load catalog data from Supabase.',
     }
   }
 }
@@ -196,7 +132,7 @@ export async function fetchCatalogData(client = supabase) {
 export async function fetchProductDetail(productIdOrSlug, client = supabase) {
   const result = await fetchCatalogData(client)
   if (result.error) {
-    return { product: null, shops: [], isDemo: result.isDemo, error: result.error }
+    return { product: null, shops: [], error: result.error }
   }
 
   const product =
@@ -205,7 +141,6 @@ export async function fetchProductDetail(productIdOrSlug, client = supabase) {
   return {
     product,
     shops: result.shops,
-    isDemo: result.isDemo,
     error: null,
   }
 }
@@ -214,9 +149,9 @@ export async function fetchProductDetail(productIdOrSlug, client = supabase) {
  * Fetch Shop Directory enriched with approved and verified report counts.
  */
 export async function fetchShopsDirectory(client = supabase) {
-  const { products, shops, isDemo, error } = await fetchCatalogData(client)
+  const { products, shops, error } = await fetchCatalogData(client)
   if (error) {
-    return { shops: [], isDemo, error }
+    return { shops: [], error }
   }
 
   const statsByShop = new Map()
@@ -250,26 +185,32 @@ export async function fetchShopsDirectory(client = supabase) {
     avgReportedPrice: rest.trackedProducts > 0 ? Math.round(_sum / rest.trackedProducts) : 0,
   }))
 
-  return { shops: enriched, isDemo, error: null }
+  return { shops: enriched, error: null }
 }
 
 /**
- * Fetch chronological historical price observations for Market Trends.
+ * Fetch chronological approved historical price observations for Market Trends.
  */
 export async function fetchHistoricalObservations(productIdOrSlug, client = supabase) {
-  if (!client || (!isSupabaseConfigured && client === supabase)) {
-    return {
-      records: HISTORICAL_PRICE_RECORDS[productIdOrSlug] ?? [],
-      isDemo: true,
-      error: null,
-    }
+  if (!client) {
+    return { records: [], error: supabaseConfigError }
   }
 
   try {
+    let targetId = productIdOrSlug
+    if (!/^[0-9a-f-]{36}$/i.test(String(productIdOrSlug))) {
+      const { data: prod } = await client
+        .from('products')
+        .select('id')
+        .eq('slug', productIdOrSlug)
+        .maybeSingle()
+      if (prod?.id) targetId = prod.id
+    }
+
     const { data, error } = await client
       .from('price_reports')
-      .select('price, reported_at')
-      .eq('product_id', productIdOrSlug)
+      .select('price, reported_at, verified, source_url')
+      .eq('product_id', targetId)
       .eq('status', 'approved')
       .order('reported_at', { ascending: true })
 
@@ -278,14 +219,15 @@ export async function fetchHistoricalObservations(productIdOrSlug, client = supa
     const records = (data ?? []).map(r => ({
       date: String(r.reported_at).slice(0, 10),
       label: formatDisplayDate(r.reported_at),
-      price: r.price,
+      price: Number(r.price),
+      verified: r.verified === true,
+      sourceUrl: r.source_url ?? null,
     }))
 
-    return { records, isDemo: false, error: null }
+    return { records, error: null }
   } catch (err) {
     return {
       records: [],
-      isDemo: false,
       error: err?.message || 'Failed to load historical price reports.',
     }
   }

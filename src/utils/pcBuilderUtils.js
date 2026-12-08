@@ -94,30 +94,36 @@ export function evaluateBudget(totalCost, rawBudget) {
 }
 
 /**
- * Detect socket identifier from CPU or Motherboard text when present.
+ * Detect supported sockets from CPU or Motherboard text when present.
+ * Returns an array of socket tokens (e.g. ['AM5'] or ['LGA1851', 'AM5']).
  */
-function detectSocket(product) {
+function detectSockets(product) {
   const t = extractText(product)
-  if (t.includes('am5') || t.includes('b650') || t.includes('x670') || t.includes('ryzen 7 7') || t.includes('ryzen 5 7')) {
-    return 'AM5'
+  const sockets = []
+  if (t.includes('am5') || t.includes('b650') || t.includes('x670') || t.includes('x870') || t.includes('ryzen 5 7500') || t.includes('ryzen 7 7700') || t.includes('7800x3d')) {
+    sockets.push('AM5')
   }
-  if (t.includes('lga1700') || t.includes('b760') || t.includes('z790') || t.includes('14600k') || t.includes('14700k')) {
-    return 'LGA1700'
+  if (t.includes('am4') || t.includes('a520') || t.includes('b450') || t.includes('b550') || t.includes('5600')) {
+    sockets.push('AM4')
   }
-  if (t.includes('am4') || t.includes('b550') || t.includes('x570')) {
-    return 'AM4'
+  if (t.includes('lga1700') || t.includes('b760') || t.includes('z790') || t.includes('12400') || t.includes('14400') || t.includes('14700') || t.includes('12700')) {
+    sockets.push('LGA1700')
   }
-  return null
+  if (t.includes('lga1851') || t.includes('z890') || t.includes('core ultra')) {
+    sockets.push('LGA1851')
+  }
+  return sockets
 }
 
 /**
- * Detect DDR generation from RAM or Motherboard text when present.
+ * Detect supported DDR generations from RAM or Motherboard text when present.
  */
-function detectDdrType(product) {
+function detectDdrTypes(product) {
   const t = extractText(product)
-  if (t.includes('ddr5')) return 'DDR5'
-  if (t.includes('ddr4')) return 'DDR4'
-  return null
+  const types = []
+  if (t.includes('ddr5')) types.push('DDR5')
+  if (t.includes('ddr4')) types.push('DDR4')
+  return types
 }
 
 /**
@@ -158,18 +164,19 @@ export function checkBasicCompatibility(selectedMap = {}) {
 
   // 1. CPU <-> Motherboard socket
   if (cpu && mb) {
-    const cpuSocket = detectSocket(cpu)
-    const mbSocket = detectSocket(mb)
-    if (cpuSocket && mbSocket) {
-      if (cpuSocket !== mbSocket) {
-        const msg = `Socket mismatch: ${cpu.model} (${cpuSocket}) does not match ${mb.model} (${mbSocket}).`
+    const cpuSockets = detectSockets(cpu)
+    const mbSockets = detectSockets(mb)
+    if (cpuSockets.length > 0 && mbSockets.length > 0) {
+      const overlap = cpuSockets.filter(s => mbSockets.includes(s))
+      if (overlap.length === 0) {
+        const msg = `Socket mismatch: ${cpu.model} (${cpuSockets.join('/')}) does not match ${mb.model} (${mbSockets.join('/')}).`
         concerns.push(msg)
         checkedRules.push({ rule: 'CPU & Motherboard Socket', status: 'concern', detail: msg })
       } else {
         checkedRules.push({
           rule: 'CPU & Motherboard Socket',
           status: 'pass',
-          detail: `Both specify ${cpuSocket}.`,
+          detail: `Both support ${overlap.join(' / ')}.`,
         })
       }
     } else {
@@ -183,18 +190,19 @@ export function checkBasicCompatibility(selectedMap = {}) {
 
   // 2. RAM <-> Motherboard DDR generation
   if (ram && mb) {
-    const ramDdr = detectDdrType(ram)
-    const mbDdr = detectDdrType(mb)
-    if (ramDdr && mbDdr) {
-      if (ramDdr !== mbDdr) {
-        const msg = `Memory type mismatch: ${ram.model} (${ramDdr}) vs. ${mb.model} (${mbDdr}).`
+    const ramTypes = detectDdrTypes(ram)
+    const mbTypes = detectDdrTypes(mb)
+    if (ramTypes.length > 0 && mbTypes.length > 0) {
+      const overlap = ramTypes.filter(d => mbTypes.includes(d))
+      if (overlap.length === 0) {
+        const msg = `Memory type mismatch: ${ram.model} (${ramTypes.join('/')}) vs. ${mb.model} (${mbTypes.join('/')}).`
         concerns.push(msg)
         checkedRules.push({ rule: 'RAM & Motherboard Type', status: 'concern', detail: msg })
       } else {
         checkedRules.push({
           rule: 'RAM & Motherboard Type',
           status: 'pass',
-          detail: `Both support ${ramDdr}.`,
+          detail: `Both support ${overlap.join(' / ')}.`,
         })
       }
     }

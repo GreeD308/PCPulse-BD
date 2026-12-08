@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Tag, ArrowLeftRight } from 'lucide-react'
+import { ArrowRight, Tag, ArrowLeftRight, AlertTriangle } from 'lucide-react'
 import PageHeader from '../components/ui/PageHeader'
-import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
-import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 import DashboardStats from '../components/dashboard/DashboardStats'
 import MarketOverviewChart from '../components/dashboard/MarketOverviewChart'
 import MarketMoversSection from '../components/dashboard/MarketMoversSection'
@@ -12,13 +10,17 @@ import BestDealsSection from '../components/dashboard/BestDealsSection'
 import PopularComponentsSection from '../components/dashboard/PopularComponentsSection'
 import RecentPriceUpdatesSection from '../components/dashboard/RecentPriceUpdatesSection'
 import { fetchDashboardOverview } from '../services/dashboardService'
-import { SUMMARY_STATS, RECENTLY_UPDATED_PRICES } from '../data/dashboardData'
 
 export default function Dashboard() {
+  const [loading, setLoading] = useState(true)
   const [overview, setOverview] = useState({
-    isDemo: true,
-    summaryStats: SUMMARY_STATS,
-    recentUpdates: RECENTLY_UPDATED_PRICES,
+    summaryStats: [],
+    categoryTrends: [],
+    chartCategories: [],
+    marketMovers: [],
+    bestDeals: [],
+    popularComponents: [],
+    recentUpdates: [],
     error: null,
   })
 
@@ -27,6 +29,7 @@ export default function Dashboard() {
     fetchDashboardOverview().then(res => {
       if (!active) return
       setOverview(res)
+      setLoading(false)
     })
     return () => {
       active = false
@@ -35,34 +38,18 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6 pb-12 max-w-7xl mx-auto">
-      {/* 1. Welcome Heading: "PC Market Overview" */}
       <PageHeader
         title="PC Market Overview"
-        subtitle={
-          overview.isDemo
-            ? 'Bangladesh PC Hardware Price Intelligence & Tracker — simulated market data in Bangladeshi Taka (BDT)'
-            : 'Bangladesh PC Hardware Price Intelligence & Tracker — powered by Supabase approved reports'
-        }
+        subtitle="Bangladesh PC Hardware Price Intelligence & Tracker — powered by Supabase approved price reports (BDT)"
         actions={
           <div className="flex items-center gap-2 flex-wrap">
-            <Badge variant={overview.isDemo ? 'warning' : 'success'} size="sm">
-              {overview.isDemo ? 'Demo Mode' : 'Supabase Live'}
-            </Badge>
             <Link to="/price-comparison">
-              <Button
-                variant="secondary"
-                size="sm"
-                leftIcon={<ArrowLeftRight size={14} />}
-              >
+              <Button variant="secondary" size="sm" leftIcon={<ArrowLeftRight size={14} />}>
                 Compare Prices
               </Button>
             </Link>
             <Link to="/best-deals">
-              <Button
-                size="sm"
-                leftIcon={<Tag size={14} />}
-                rightIcon={<ArrowRight size={13} />}
-              >
+              <Button size="sm" leftIcon={<Tag size={14} />} rightIcon={<ArrowRight size={13} />}>
                 Explore Deals
               </Button>
             </Link>
@@ -71,31 +58,27 @@ export default function Dashboard() {
       />
 
       {overview.error && (
-        <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 px-4 py-3 text-xs text-rose-300">
-          {overview.error}
+        <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 px-4 py-3 text-xs text-rose-300 flex items-center gap-2">
+          <AlertTriangle size={15} className="shrink-0" />
+          <span>{overview.error}</span>
         </div>
       )}
 
-      {/* Demonstration Data Notice */}
-      {overview.isDemo && <DemoDisclaimerBanner />}
+      <DashboardStats stats={overview.summaryStats} loading={loading} />
 
-      {/* 2. Four Summary Cards */}
-      <DashboardStats stats={overview.summaryStats} />
+      <MarketOverviewChart
+        trends={overview.categoryTrends}
+        chartCategories={overview.chartCategories}
+        loading={loading}
+      />
 
-      {/* 3. Large Market Overview Chart (Recharts 6-month historical movements) */}
-      <MarketOverviewChart />
+      <MarketMoversSection movers={overview.marketMovers} loading={loading} />
 
-      {/* 4. Market Movers Section (Rising / Falling Prices) */}
-      <MarketMoversSection />
+      <BestDealsSection deals={overview.bestDeals} loading={loading} />
 
-      {/* 5. Best Deals Section */}
-      <BestDealsSection />
+      <PopularComponentsSection categories={overview.popularComponents} loading={loading} />
 
-      {/* 6. Popular Components Section (CPU, GPU, RAM, SSD, Motherboard) */}
-      <PopularComponentsSection />
-
-      {/* 7. Recently Updated Prices List (Shop names & report timestamps) */}
-      <RecentPriceUpdatesSection updates={overview.recentUpdates} />
+      <RecentPriceUpdatesSection updates={overview.recentUpdates} loading={loading} />
     </div>
   )
 }

@@ -1,7 +1,7 @@
 /**
  * Price Alerts – set target BDT price thresholds for tracked products.
  * Syncs with Supabase `price_alerts` table (RLS-scoped to auth.uid()) when
- * configured, or falls back to localStorage in Demo Mode.
+ * configured (no local demo fallback).
  */
 
 import { useState, useMemo, useEffect, useCallback } from 'react'
@@ -375,7 +375,7 @@ function AlertCard({ alert, product, onDelete, onToggle }) {
 }
 
 export default function PriceAlerts() {
-  const { isDemoMode, isAuthenticated, user } = useAuth()
+  const { isAuthenticated, user } = useAuth()
   const { products } = useCatalogData()
 
   const [alerts, setAlerts] = useState([])
@@ -465,21 +465,17 @@ export default function PriceAlerts() {
     })
   }, [alerts, filter, findProduct])
 
-  const requiresSignIn = !isDemoMode && !isAuthenticated
+  const requiresSignIn = !isAuthenticated
 
   return (
     <div className="space-y-5 max-w-6xl mx-auto pb-12">
       <PageHeader
         title="Price Alerts"
-        subtitle={
-          isDemoMode
-            ? 'Track BDT target prices locally in your browser (Demo Mode)'
-            : 'Manage your Supabase-synced target BDT price alerts'
-        }
+        subtitle="Manage your Supabase-synced target BDT price alerts"
         actions={
           <div className="flex items-center gap-2">
-            <Badge variant={isDemoMode ? 'warning' : 'success'} size="sm">
-              {isDemoMode ? 'Demo Mode' : 'Supabase Live'}
+            <Badge variant="success" size="sm">
+              Supabase Live
             </Badge>
             <Button
               size="sm"

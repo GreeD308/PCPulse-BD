@@ -1,38 +1,16 @@
 /**
  * User-Submitted Price Reports & Evidence Image Upload Service.
- *
- * Security guarantees:
- * - Validates price bounds, required fields, and evidence image MIME/size before sending.
- * - Never sends client-controlled `status: 'approved'`, `verified: true`, or moderator fields.
- * - Supports Demo Mode local persistence when Supabase is unconfigured.
+ * Connects strictly to Supabase (PostgreSQL + Private Storage Bucket).
  */
 
-import { supabase, isSupabaseConfigured } from '../lib/supabaseClient.js'
-import { PRODUCT_CATALOG, BD_SHOPS } from '../data/productCatalog.js'
+import { supabase, supabaseConfigError } from '../lib/supabaseClient.js'
 import {
   validatePriceReportInput,
   validateEvidenceFile,
   sanitizeStorageFilename,
 } from '../utils/validation.js'
 
-const DEMO_SUBMISSIONS_KEY = 'pcpulse_demo_submissions'
 const EVIDENCE_BUCKET = 'price-evidence'
-
-function loadDemoSubmissions() {
-  try {
-    return JSON.parse(localStorage.getItem(DEMO_SUBMISSIONS_KEY) ?? '[]')
-  } catch {
-    return []
-  }
-}
-
-function saveDemoSubmissions(items) {
-  try {
-    localStorage.setItem(DEMO_SUBMISSIONS_KEY, JSON.stringify(items))
-  } catch {
-    // ignore quota errors
-  }
-}
 
 /**
  * Upload an evidence image to the private `price-evidence` Storage bucket
@@ -46,8 +24,8 @@ export async function uploadEvidenceImage(file, userId, client = supabase) {
   if (!file) {
     return { path: null, error: null }
   }
-  if (!client || (!isSupabaseConfigured && client === supabase)) {
-    return { path: `demo/${Date.now()}-${sanitizeStorageFilename(file.name)}`, error: null }
+  if (!client) {
+    return { path: null, error: supabaseConfigError }
   }
   if (!userId) {
     return { path: null, error: 'Authentication is required to upload price evidence.' }
@@ -75,10 +53,7 @@ export async function uploadEvidenceImage(file, userId, client = supabase) {
  * Create a temporary signed URL for viewing a private evidence image.
  */
 export async function getEvidenceSignedUrl(evidencePath, client = supabase) {
-  if (!evidencePath) return { url: null, error: null }
-  if (!client || (!isSupabaseConfigured && client === supabase)) {
-    return { url: null, error: null }
-  }
+  if (!evidencePath || !client) return { url: null, error: null }
 
   const { data, error } = await client.storage
     .from(EVIDENCE_BUCKET)
@@ -105,32 +80,8 @@ export async function submitPriceReport(payload, evidenceFile, userId, client = 
     return { data: null, errors: { evidence: fileCheck.error }, error: fileCheck.error }
   }
 
-  const { productId, shopId, price, stockStatus, warranty, reportedAt, notes } =
-    validation.sanitized
-
-  // Demo Mode fallback (local only)
-  if (!client || (!isSupabaseConfigured && client === supabase)) {
-    const prod = PRODUCT_CATALOG.find(p => p.id === productId)
-    const shop = BD_SHOPS.find(s => s.id === shopId)
-    const newItem = {
-      id: `demo-rep-${Date.now()}`,
-      product_id: productId,
-      shop_id: shopId,
-      productName: prod?.name ?? productId,
-      shopName: shop?.name ?? shopId,
-      price,
-      stock_status: stockStatus,
-      warranty,
-      reported_at: reportedAt,
-      status: 'pending',
-      verified: false,
-      evidence_path: evidenceFile ? sanitizeStorageFilename(evidenceFile.name) : null,
-      notes,
-      created_at: new Date().toISOString(),
-    }
-    const existing = loadDemoSubmissions()
-    saveDemoSubmissions([newItem, ...existing])
-    return { data: newItem, errors: {}, error: null, isDemo: true }
+  if (!client) {
+    return { data: null, errors: {}, error: supabaseConfigError }
   }
 
   if (!userId) {
@@ -141,6 +92,9 @@ export async function submitPriceReport(payload, evidenceFile, userId, client = 
     }
   }
 
+  const { productId, shopId, price, stockStatus, warranty, reportedAt, sourceUrl, notes } =
+    validation.sanitized
+
   let evidencePath = null
   if (evidenceFile) {
     const uploadRes = await uploadEvidenceImage(evidenceFile, userId, client)
@@ -150,7 +104,7 @@ export async function submitPriceReport(payload, evidenceFile, userId, client = 
     evidencePath = uploadRes.path
   }
 
-  // Strictly whitelist insert payload; server RLS & trigger enforce pending/unverified state
+  // Strictly whitelist insert payload; RLS & DB trigger force pending + unverified state
   const insertRow = {
     product_id: productId,
     shop_id: shopId,
@@ -159,6 +113,7 @@ export async function submitPriceReport(payload, evidenceFile, userId, client = 
     stock_status: stockStatus,
     warranty,
     reported_at: reportedAt,
+    source_url: sourceUrl,
     status: 'pending',
     verified: false,
     evidence_path: evidencePath,
@@ -179,19 +134,19 @@ export async function submitPriceReport(payload, evidenceFile, userId, client = 
     }
   }
 
-  return { data, errors: {}, error: null, isDemo: false }
+  return { data, errors: {}, error: null }
 }
 
 /**
  * Fetch the authenticated user's own submitted price reports.
  */
 export async function fetchMyPriceReports(userId, client = supabase) {
-  if (!client || (!isSupabaseConfigured && client === supabase)) {
-    return { data: loadDemoSubmissions(), isDemo: true, error: null }
+  if (!client) {
+    return { data: [], error: supabaseConfigError }
   }
 
   if (!userId) {
-    return { data: [], isDemo: false, error: null }
+    return { data: [], error: null }
   }
 
   const { data, error } = await client
@@ -201,7 +156,7 @@ export async function fetchMyPriceReports(userId, client = supabase) {
     .order('created_at', { ascending: false })
 
   if (error) {
-    return { data: [], isDemo: false, error: error.message }
+    return { data: [], error: error.message }
   }
 
   const normalized = (data ?? []).map(row => ({
@@ -210,13 +165,20 @@ export async function fetchMyPriceReports(userId, client = supabase) {
     shopName: row.shops?.name ?? 'Unknown Shop',
   }))
 
-  return { data: normalized, isDemo: false, error: null }
+  return { data: normalized, error: null }
 }
 
 /**
  * Edit an eligible own pending submission (never alters status/verified).
  */
 export async function updateMyPriceReport(reportId, updates, userId, client = supabase) {
+  if (!client) {
+    return { data: null, error: supabaseConfigError }
+  }
+  if (!userId) {
+    return { data: null, error: 'Authentication required.' }
+  }
+
   const priceCheck =
     updates.price !== undefined
       ? validatePriceReportInput({
@@ -236,31 +198,6 @@ export async function updateMyPriceReport(reportId, updates, userId, client = su
     }
   }
 
-  if (!client || (!isSupabaseConfigured && client === supabase)) {
-    const items = loadDemoSubmissions()
-    const target = items.find(i => i.id === reportId)
-    if (!target || target.status !== 'pending') {
-      return { data: null, error: 'Only pending submissions can be edited.' }
-    }
-    const updated = items.map(i =>
-      i.id === reportId
-        ? {
-            ...i,
-            price: priceCheck ? priceCheck.sanitized.price : i.price,
-            stock_status: updates.stockStatus ?? i.stock_status,
-            notes: updates.notes !== undefined ? updates.notes : i.notes,
-          }
-        : i
-    )
-    saveDemoSubmissions(updated)
-    return { data: updated.find(i => i.id === reportId), error: null }
-  }
-
-  if (!userId) {
-    return { data: null, error: 'Authentication required.' }
-  }
-
-  // Strictly allow editing user-editable fields only; RLS enforces `submitted_by = auth.uid() AND status = 'pending'`
   const patch = {}
   if (priceCheck) {
     patch.price = priceCheck.sanitized.price
@@ -286,19 +223,12 @@ export async function updateMyPriceReport(reportId, updates, userId, client = su
 }
 
 /**
- * Delete an eligible own submission (`pending` or `rejected` only).
+ * Delete an eligible own submission (`pending` or `rejected` only via RLS).
  */
 export async function deleteMyPriceReport(reportId, evidencePath, userId, client = supabase) {
-  if (!client || (!isSupabaseConfigured && client === supabase)) {
-    const items = loadDemoSubmissions()
-    const target = items.find(i => i.id === reportId)
-    if (!target || !['pending', 'rejected'].includes(target.status)) {
-      return { error: 'Approved submissions cannot be deleted.' }
-    }
-    saveDemoSubmissions(items.filter(i => i.id !== reportId))
-    return { error: null }
+  if (!client) {
+    return { error: supabaseConfigError }
   }
-
   if (!userId) {
     return { error: 'Authentication required.' }
   }

@@ -4,15 +4,15 @@ import { ArrowLeft, Search, RotateCcw, Calendar, PackageSearch, ArrowRight } fro
 import PageHeader from '../components/ui/PageHeader'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import Button from '../components/ui/Button'
-import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 import MarketOverviewChart from '../components/dashboard/MarketOverviewChart'
 import MarketMoversSection from '../components/dashboard/MarketMoversSection'
 import HistoricalPriceChart from '../components/trends/HistoricalPriceChart'
 import ForecastSection from '../components/trends/ForecastSection'
 import BuyRecommendationCard from '../components/trends/BuyRecommendationCard'
-import { TIME_PERIODS, REFERENCE_DATE } from '../data/marketTrendsData'
+import { TIME_PERIODS } from '../data/constants'
 import { useCatalogData } from '../hooks'
 import { fetchHistoricalObservations } from '../services/catalogService'
+import { fetchDashboardOverview } from '../services/dashboardService'
 import {
   filterHistoryByPeriod,
   calculatePriceStats,
@@ -24,7 +24,7 @@ import {
 
 export default function MarketTrends() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const { products, isDemo, loading: catalogLoading, error: catalogError } = useCatalogData()
+  const { products, loading: catalogLoading, error: catalogError } = useCatalogData()
 
   const [selectedProductId, setSelectedProductId] = useState('')
   const [selectedPeriod, setSelectedPeriod] = useState(
@@ -36,7 +36,27 @@ export default function MarketTrends() {
   const [searchQuery, setSearchQuery] = useState('')
   const [rawRecords, setRawRecords] = useState([])
   const [isLoading, setIsLoading] = useState(false)
+  const [marketOverview, setMarketOverview] = useState({
+    categoryTrends: [],
+    chartCategories: [],
+    marketMovers: [],
+  })
   const loadingTimerRef = useRef(null)
+
+  useEffect(() => {
+    let active = true
+    fetchDashboardOverview().then(res => {
+      if (!active) return
+      setMarketOverview({
+        categoryTrends: res.categoryTrends ?? [],
+        chartCategories: res.chartCategories ?? [],
+        marketMovers: res.marketMovers ?? [],
+      })
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const effectiveProductId = useMemo(() => {
     if (products.length === 0) return ''
@@ -98,11 +118,7 @@ export default function MarketTrends() {
   // Run reusable analysis pipeline
   const analysis = useMemo(() => {
     if (!activeProduct) return null
-    const refDate = isDemo
-      ? REFERENCE_DATE
-      : rawRecords.length > 0
-      ? rawRecords[rawRecords.length - 1].date
-      : todayDate
+    const refDate = rawRecords.length > 0 ? rawRecords[rawRecords.length - 1].date : todayDate
     const filteredRecords = filterHistoryByPeriod(rawRecords, selectedPeriod, refDate)
     const stats = calculatePriceStats(filteredRecords)
     const marketStatus = evaluateMarketStatus(stats)
@@ -125,7 +141,18 @@ export default function MarketTrends() {
       recommendation,
       explanation,
     }
-  }, [activeProduct, rawRecords, isDemo, todayDate, selectedPeriod, activePeriodMeta.label])
+  }, [activeProduct, rawRecords, todayDate, selectedPeriod, activePeriodMeta.label])
+
+  const activeCategoryBrands = useMemo(() => {
+    if (!activeProduct) return []
+    return Array.from(
+      new Set(
+        products
+          .filter(p => p.category === activeProduct.category && p.brand)
+          .map(p => p.brand)
+      )
+    )
+  }, [products, activeProduct])
 
   const handleSelectProduct = id => {
     setIsLoading(true)
@@ -159,8 +186,6 @@ export default function MarketTrends() {
           </div>
         }
       />
-
-      {isDemo && <DemoDisclaimerBanner />}
 
       {catalogError && (
         <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 px-4 py-3 text-xs text-rose-300">
@@ -254,7 +279,7 @@ export default function MarketTrends() {
                 <Calendar size={12} className="text-blue-400" />
                 Time Period
               </span>
-              <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Time period filter">
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5" role="group" aria-label="Time period filter">
                 {TIME_PERIODS.map(tp => {
                   const isActive = selectedPeriod === tp.id
                   return (
@@ -351,21 +376,46 @@ export default function MarketTrends() {
             forecast={analysis.forecast}
             periodLabel={activePeriodMeta.label}
           />
+
+          {/* 4. Tracked Brands for Selected Category in Supabase */}
+          {activeProduct && activeCategoryBrands.length > 0 && (
+            <Card>
+              <CardHeader
+                title={`Tracked ${activeProduct.category} Brands`}
+                subtitle="Derived dynamically from active catalog products in Supabase"
+              />
+              <CardBody className="text-xs">
+                <div className="flex flex-wrap gap-1.5">
+                  {activeCategoryBrands.map(b => (
+                    <span
+                      key={b}
+                      className="px-2.5 py-1 rounded-md bg-slate-800 border border-slate-700 text-slate-200 font-medium"
+                    >
+                      {b}
+                    </span>
+                  ))}
+                </div>
+              </CardBody>
+            </Card>
+          )}
         </div>
       ) : null}
 
-      {/* ── Preserved Broader Market Index & Movers ── */}
+      {/* ── Broader Market Index & Movers from Supabase ── */}
       <div className="pt-4 border-t border-slate-800 space-y-6">
         <div>
           <h2 className="text-base font-semibold text-slate-100">
             Market-Wide Category Index & Movers
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Simulated category-level price averages across Bangladesh hardware retailers
+            Category-level price averages calculated from approved price_reports in Supabase
           </p>
         </div>
-        <MarketOverviewChart />
-        <MarketMoversSection />
+        <MarketOverviewChart
+          trends={marketOverview.categoryTrends}
+          chartCategories={marketOverview.chartCategories}
+        />
+        <MarketMoversSection movers={marketOverview.marketMovers} />
       </div>
     </div>
   )

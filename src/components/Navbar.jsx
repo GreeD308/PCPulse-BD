@@ -1,11 +1,20 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Menu, Search, Sun, Moon, User, Zap, ShieldCheck, LogIn } from 'lucide-react'
 import { useAuth } from '../context/authContextDef'
+import { useTheme } from '../context/themeContextDef'
 
 export default function Navbar({ onMenuClick }) {
-  const [dark, setDark] = useState(true)
-  const { isDemoMode, isAuthenticated, user, profile, isAdmin } = useAuth()
+  const navigate = useNavigate()
+  const { isDark, toggleTheme } = useTheme()
+  const [globalQuery, setGlobalQuery] = useState('')
+  const { isSupabaseConfigured, isAuthenticated, user, profile, isAdmin } = useAuth()
+
+  const handleGlobalSearch = e => {
+    e.preventDefault()
+    const trimmed = globalQuery.trim()
+    navigate(trimmed ? `/products?q=${encodeURIComponent(trimmed)}` : '/products')
+  }
 
   return (
     <header
@@ -39,8 +48,8 @@ export default function Navbar({ onMenuClick }) {
         </span>
       </div>
 
-      {/* Search */}
-      <div className="relative flex-1 max-w-md">
+      {/* Global Search */}
+      <form onSubmit={handleGlobalSearch} className="relative flex-1 max-w-md">
         <Search
           size={15}
           className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -49,7 +58,9 @@ export default function Navbar({ onMenuClick }) {
         <input
           id="global-search"
           type="search"
-          placeholder="Search products, brands…"
+          value={globalQuery}
+          onChange={e => setGlobalQuery(e.target.value)}
+          placeholder="Search products, brands… (Enter)"
           className="w-full pl-9 pr-4 py-2 text-sm rounded-lg border outline-none transition-colors"
           style={{
             backgroundColor: 'var(--color-navy-800)',
@@ -59,34 +70,36 @@ export default function Navbar({ onMenuClick }) {
           onFocus={e => (e.target.style.borderColor = 'var(--color-accent)')}
           onBlur={e => (e.target.style.borderColor = 'var(--color-slate-700)')}
         />
-      </div>
+      </form>
 
       <div className="flex items-center gap-2 ml-auto">
-        {/* Mode indicator pill */}
+        {/* Connection indicator pill */}
         <span
           className={`hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium border ${
-            isDemoMode
-              ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-              : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+            isSupabaseConfigured
+              ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+              : 'bg-rose-500/10 text-rose-300 border-rose-500/30'
           }`}
         >
-          {isDemoMode ? 'Demo Mode' : 'Supabase Live'}
+          {isSupabaseConfigured ? 'Supabase Live' : 'DB Config Missing'}
         </span>
 
-        {/* Theme toggle */}
+        {/* Persistent Dark / Light theme toggle */}
         <button
           id="theme-toggle"
-          onClick={() => setDark(d => !d)}
-          className="p-2 rounded-md transition-colors hover:bg-white/10"
-          style={{ color: 'var(--color-slate-400)' }}
-          aria-label="Toggle theme"
+          type="button"
+          onClick={toggleTheme}
+          className="p-2 rounded-md transition-colors hover:bg-white/10 cursor-pointer"
+          style={{ color: 'var(--color-slate-300)' }}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
         >
-          {dark ? <Sun size={18} /> : <Moon size={18} />}
+          {isDark ? <Sun size={18} /> : <Moon size={18} />}
         </button>
 
         {/* Auth / Profile Link */}
         <Link
-          to="/auth"
+          to={isAuthenticated ? '/profile' : '/auth'}
           id="profile-avatar"
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:bg-white/5"
           style={{
@@ -109,7 +122,7 @@ export default function Navbar({ onMenuClick }) {
           ) : (
             <>
               <LogIn size={14} className="text-slate-400" />
-              <span className="hidden sm:inline">{isDemoMode ? 'Account (Demo)' : 'Sign In'}</span>
+              <span className="hidden sm:inline">Sign In</span>
             </>
           )}
         </Link>

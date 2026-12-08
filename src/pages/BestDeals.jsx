@@ -17,9 +17,7 @@ import PageHeader from '../components/ui/PageHeader'
 import Card, { CardBody } from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
-import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 import { formatBDT } from '../utils/format'
-import { BEST_DEALS } from '../data/dashboardData'
 import { useCatalogData } from '../hooks'
 import { buildDealsDataset, filterDeals } from '../utils/dealsAnalysis'
 
@@ -37,12 +35,28 @@ const DEAL_CATEGORIES = [
 ]
 
 export default function BestDeals() {
-  const { products, shops, isDemo, loading, error } = useCatalogData()
+  const { products, shops, deals: dbDeals, loading, error } = useCatalogData()
 
-  const allDeals = useMemo(
-    () => buildDealsDataset(products, isDemo ? BEST_DEALS : [], shops),
-    [products, shops, isDemo]
-  )
+  const allDeals = useMemo(() => {
+    const productMap = new Map(products.map(p => [p.id, p]))
+    const shopMap = new Map(shops.map(s => [s.id, s.name]))
+    const normalizedDbDeals = (dbDeals ?? []).map(d => {
+      const prod = productMap.get(d.product_id)
+      return {
+        id: d.id,
+        name: prod?.name ?? d.title ?? 'PC Component',
+        category: prod?.category ?? 'GPU',
+        specs: prod?.specs ?? d.notes ?? '',
+        shop: shopMap.get(d.shop_id) ?? 'Tracked Retailer',
+        currentPrice: Number(d.reported_price),
+        averagePrice: Number(d.reference_average),
+        reportDate: d.created_at ? String(d.created_at).slice(0, 10) : 'Approved Deal',
+        verified: d.verified === true,
+        stockStatus: 'Approved Deal',
+      }
+    })
+    return buildDealsDataset(products, normalizedDbDeals, shops)
+  }, [products, shops, dbDeals])
 
   const [selectedCategory, setSelectedCategory] = useState('ALL')
   const [maxBudget, setMaxBudget] = useState('')
@@ -104,8 +118,6 @@ export default function BestDeals() {
           </div>
         }
       />
-
-      {isDemo && <DemoDisclaimerBanner />}
 
       {error && (
         <div className="rounded-lg border border-rose-500/35 bg-rose-950/25 px-4 py-3 text-xs text-rose-300">

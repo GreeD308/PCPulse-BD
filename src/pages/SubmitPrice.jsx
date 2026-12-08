@@ -36,7 +36,7 @@ export default function SubmitPrice() {
   const [searchParams] = useSearchParams()
   const preselectedProduct = searchParams.get('product') ?? ''
 
-  const { isDemoMode, isAuthenticated, user } = useAuth()
+  const { isAuthenticated, user } = useAuth()
   const { products, shops, loading: catalogLoading } = useCatalogData()
 
   const [productId, setProductId] = useState(preselectedProduct)
@@ -134,11 +134,7 @@ export default function SubmitPrice() {
         setFormErrors(res.errors ?? {})
         setSubmitError(res.error)
       } else {
-        setSubmitSuccess(
-          isDemoMode
-            ? 'Sample report saved locally in Demo Mode as Pending Review.'
-            : 'Price report submitted! It is now Pending administrator verification.'
-        )
+        setSubmitSuccess('Price report submitted! It is now Pending administrator verification.')
         setPrice('')
         setNotes('')
         setEvidenceFile(null)
@@ -197,7 +193,7 @@ export default function SubmitPrice() {
     }
   }
 
-  const requiresSignIn = !isDemoMode && !isAuthenticated
+  const requiresSignIn = !isAuthenticated
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
@@ -205,8 +201,8 @@ export default function SubmitPrice() {
         title="Submit a Price Report"
         subtitle="Report observed retail BDT prices with optional receipt/screenshot evidence for admin verification"
         actions={
-          <Badge variant={isDemoMode ? 'warning' : 'info'} size="sm">
-            {isDemoMode ? 'Demo Mode (Local Storage)' : 'Supabase Live'}
+          <Badge variant="success" size="sm">
+            Supabase Live
           </Badge>
         }
       />
@@ -528,7 +524,7 @@ export default function SubmitPrice() {
                         </span>
 
                         <div className="flex items-center gap-1.5">
-                          {rep.evidence_path && !isDemoMode && (
+                          {rep.evidence_path && (
                             <Button
                               variant="ghost"
                               size="sm"

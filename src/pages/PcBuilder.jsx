@@ -1,14 +1,14 @@
 /**
  * PC Build Calculator – select CPU, GPU, motherboard, RAM, SSD, PSU, case
  * and optional monitor; auto-calculate totals, check budget & basic specs,
- * and compare lowest-cost shop combinations when sample data supports it.
+ * and compare lowest-cost shop combinations from approved price reports.
  *
- * NOTICE: All prices and stock information are simulated demonstration
- * data in Bangladeshi Taka (BDT). Not actual retailer quotes.
+ * Prices and stock information come from approved Supabase price reports
+ * in Bangladeshi Taka (BDT).
  */
 
 import { useState, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Cpu,
   Monitor,
@@ -33,7 +33,6 @@ import PageHeader from '../components/ui/PageHeader'
 import Card, { CardHeader, CardBody } from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
 import Button from '../components/ui/Button'
-import DemoDisclaimerBanner from '../components/dashboard/DemoDisclaimerBanner'
 import { formatBDT } from '../utils/format'
 import { useCatalogData } from '../hooks'
 import {
@@ -57,15 +56,15 @@ const SLOT_ICONS = {
 
 const BUDGET_PRESETS = [90000, 130000, 180000, 250000]
 
-// Sample compatible low-cost 7-part preset ids from PRODUCT_CATALOG
+// Compatible low-cost starter build (product slugs from supabase/seed.sql)
 const SAMPLE_STARTER_IDS = {
-  CPU: 'prod-7',         // Ryzen 5 7600 (AM5)
-  GPU: 'prod-2',         // RTX 4060 EAGLE OC
-  Motherboard: 'prod-14',// MSI B650 GAMING PLUS WIFI (AM5 DDR5)
-  RAM: 'prod-11',        // Kingston Fury Beast 16GB DDR5
-  SSD: 'prod-13',        // Lexar NM790 2TB NVMe
-  PSU: 'prod-16',        // Corsair RM850x 850W
-  Case: 'prod-19',       // NZXT H5 Flow ATX Mid-Tower
+  CPU: 'cpu-2',         // AMD Ryzen 5 7500F (AM5)
+  GPU: 'gpu-2',         // GeForce RTX 4060 8GB
+  Motherboard: 'mb-3',  // B650M DDR5 Micro-ATX (AM5)
+  RAM: 'ram-3',         // 16GB DDR5 5200-6000MHz
+  SSD: 'ssd-2',         // 1TB M.2 PCIe Gen4 NVMe
+  PSU: 'psu-2',         // 650W 80+ Bronze / Gold
+  Case: 'case-2',       // Mid-Tower Mesh / Panoramic Tempered Glass
 }
 
 function SlotRow({ slot, selected, onOpen, onRemove }) {
@@ -278,10 +277,20 @@ function PartPickerModal({ category, selected, productsCatalog, onSelect, onClos
 }
 
 export default function PcBuilder() {
-  const { products, shops, isDemo } = useCatalogData()
-  const [selected, setSelected] = useState({})
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { products, shops } = useCatalogData()
+  const [manualSelected, setManualSelected] = useState({})
   const [budgetInput, setBudgetInput] = useState('140000')
   const [pickerCategory, setPickerCategory] = useState(null)
+
+  const addParam = searchParams.get('add')
+  const selected = useMemo(() => {
+    if (!addParam || products.length === 0) return manualSelected
+    const match = products.find(p => p.id === addParam || p.slug === addParam)
+    if (!match || !BUILD_SLOTS.some(s => s.key === match.category)) return manualSelected
+    if (manualSelected[match.category]) return manualSelected
+    return { ...manualSelected, [match.category]: match }
+  }, [addParam, products, manualSelected])
 
   const totals = useMemo(() => calculateBuildTotals(selected), [selected])
   const budgetStatus = useMemo(
@@ -295,19 +304,20 @@ export default function PcBuilder() {
   )
 
   const handleSelect = (category, product) => {
-    setSelected(prev => ({ ...prev, [category]: product }))
+    setManualSelected(prev => ({ ...prev, [category]: product }))
+    if (addParam) setSearchParams({}, { replace: true })
   }
 
   const handleRemove = category => {
-    setSelected(prev => {
-      const next = { ...prev }
-      delete next[category]
-      return next
-    })
+    const next = { ...selected }
+    delete next[category]
+    setManualSelected(next)
+    if (addParam) setSearchParams({}, { replace: true })
   }
 
   const handleClearAll = () => {
-    setSelected({})
+    setManualSelected({})
+    if (addParam) setSearchParams({}, { replace: true })
   }
 
   const handleLoadStarter = () => {
@@ -316,7 +326,8 @@ export default function PcBuilder() {
       const prod = products.find(p => p.id === slugOrId || p.slug === slugOrId)
       if (prod) next[slotKey] = prod
     }
-    setSelected(next)
+    setManualSelected(next)
+    if (addParam) setSearchParams({}, { replace: true })
   }
 
   return (
@@ -347,8 +358,6 @@ export default function PcBuilder() {
           </div>
         }
       />
-
-      {isDemo && <DemoDisclaimerBanner />}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
         {/* ── Left: Component Selector Slots ── */}
@@ -381,7 +390,7 @@ export default function PcBuilder() {
           >
             <CardHeader
               title="Basic Compatibility Check"
-              subtitle="Limited rule-based checks using available sample specifications"
+              subtitle="Limited rule-based checks using the listed product specifications"
               action={
                 compatibility.hasConcerns ? (
                   <Badge variant="warning" size="sm">
@@ -450,7 +459,7 @@ export default function PcBuilder() {
             <Card>
               <CardHeader
                 title="Estimated Lowest-Cost Shop Combination"
-                subtitle="Calculated from multi-shop sample offers across your selected components"
+                subtitle="Calculated from approved multi-shop offers across your selected components"
                 action={
                   <Badge variant="success" size="sm">
                     {lowestCombination.uniqueShopCount} Retailer{lowestCombination.uniqueShopCount > 1 ? 's' : ''}
