@@ -3,7 +3,9 @@
  * Connects strictly to Supabase (PostgreSQL + Private Storage Bucket).
  */
 
-import { supabase, supabaseConfigError } from '../lib/supabaseClient.js'
+import { supabase, supabaseConfigError as configError } from '../lib/supabaseClient.js'
+
+const supabaseConfigError = configError || 'Supabase client is not available.'
 import {
   validatePriceReportInput,
   validateEvidenceFile,

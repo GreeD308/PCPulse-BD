@@ -3,7 +3,9 @@
  * Every admin operation relies on server-side PostgreSQL RLS (`public.is_admin()`).
  */
 
-import { supabase, supabaseConfigError } from '../lib/supabaseClient.js'
+import { supabase, supabaseConfigError as configError } from '../lib/supabaseClient.js'
+
+const supabaseConfigError = configError || 'Supabase client is not available.'
 import { validatePriceReportInput, validateEvidenceFile, sanitizeStorageFilename } from '../utils/validation.js'
 import {
   recomputeAllProductMetrics,

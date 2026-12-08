@@ -2,7 +2,9 @@
  * User Price Alerts Service backed strictly by Supabase `price_alerts` table (RLS-scoped).
  */
 
-import { supabase, supabaseConfigError } from '../lib/supabaseClient.js'
+import { supabase, supabaseConfigError as configError } from '../lib/supabaseClient.js'
+
+const supabaseConfigError = configError || 'Supabase client is not available.'
 import { validatePriceAlertInput } from '../utils/validation.js'
 
 export async function fetchPriceAlerts(userId, client = supabase) {

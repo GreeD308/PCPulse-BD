@@ -3,7 +3,9 @@
  * Connects directly to Supabase (no mock data fallback).
  */
 
-import { supabase, supabaseConfigError } from '../lib/supabaseClient.js'
+import { supabase, supabaseConfigError as configError } from '../lib/supabaseClient.js'
+
+const supabaseConfigError = configError || 'Supabase client is not available.'
 import { recomputeAllProductMetrics } from '../utils/adminAutomation.js'
 import { fetchAllRows } from '../lib/supabaseQuery.js'
 

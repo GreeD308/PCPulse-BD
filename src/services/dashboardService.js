@@ -4,7 +4,9 @@
  * popular components, and recent updates strictly from approved Supabase records.
  */
 
-import { supabase, supabaseConfigError } from '../lib/supabaseClient.js'
+import { supabase, supabaseConfigError as configError } from '../lib/supabaseClient.js'
+
+const supabaseConfigError = configError || 'Supabase client is not available.'
 import { fetchCatalogData } from './catalogService.js'
 
 const CHART_PALETTE = [

@@ -2,12 +2,18 @@ import { createClient } from '@supabase/supabase-js'
 
 const env = import.meta.env ?? {}
 
-const supabaseUrl = String(env.VITE_SUPABASE_URL ?? '').trim()
+// Public project defaults. The project URL and PUBLISHABLE key are designed to be
+// public (they ship to every browser); data is protected by Row Level Security.
+// Environment variables override these. NEVER put a secret/service-role key here.
+const DEFAULT_SUPABASE_URL = 'https://waamctryareppniipamo.supabase.co'
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_TaZdbDqRbXT6sMVkCzjKAQ_48QbtvcJ'
+
+const supabaseUrl = String(env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL).trim()
 const supabasePublicKey = String(
   env.VITE_SUPABASE_ANON_KEY ||
     env.VITE_SUPABASE_PUBLISHABLE_KEY ||
     env.VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY ||
-    ''
+    DEFAULT_SUPABASE_PUBLISHABLE_KEY
 ).trim()
 
 const isPlaceholder = val =>
