@@ -22,7 +22,10 @@ import {
   moderateSubmission,
   listUserSubmissions,
   listAdminUsers,
+  getAiCollectorConfig,
+  saveAiCollectorConfig,
 } from '../src/services/adminPanelService.js'
+import { DEFAULT_AI_COLLECTOR_CONFIG } from '../src/utils/aiCollectorDemo.js'
 
 const env = Object.fromEntries(
   readFileSync(new URL('../.env.local', import.meta.url), 'utf8')
@@ -203,6 +206,16 @@ try {
     check('Deleting product with history archives it (history kept)', !del.error && del.archived === true, del.error ?? JSON.stringify(del))
   }
 
+  {
+    const before = await getAiCollectorConfig(DEFAULT_AI_COLLECTOR_CONFIG, service)
+    const saved = await saveAiCollectorConfig({ ...before.data, maxPagesPerRun: 61 }, actor, adminClient)
+    check('Admin can save AI collector settings', !saved.error, saved.error ?? '')
+    const userSave = await saveAiCollectorConfig({ ...before.data, enabled: true }, { id: user.id }, userClient)
+    check('Normal user cannot change AI collector settings', Boolean(userSave.error), userSave.error ?? 'SAVE SUCCEEDED (bad)')
+    // restore previous value exactly
+    if (before.updatedAt) await service.from('app_settings').update({ value: before.data }).eq('key', 'ai_collector_config')
+    else await service.from('app_settings').delete().eq('key', 'ai_collector_config')
+  }
   {
     const { error } = await adminClient.from('admin_audit_logs').delete().eq('actor_id', adminUser.id)
     const { count } = await service.from('admin_audit_logs').select('id', { count: 'exact', head: true }).eq('actor_id', adminUser.id)

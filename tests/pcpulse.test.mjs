@@ -356,3 +356,33 @@ test('admin price creation inserts append-only record and audit log entry in Sup
   assert.equal(mockDb.insertedCalls.some(c => c.table === 'price_reports'), true)
   assert.equal(mockDb.insertedCalls.some(c => c.table === 'admin_audit_logs'), true)
 })
+
+test('AI collector demo: targets respect scope/shop filters and simulation never invents unrelated data', async () => {
+  const { buildScanTargets, simulateExtraction, summariseRun } = await import('../src/utils/aiCollectorDemo.js')
+  const products = [
+    { id: 'p1', name: 'CPU A', category: 'CPU', shopPrices: [{ shopId: 's1', price: 10000 }, { shopId: 's2', price: 10500 }] },
+    { id: 'p2', name: 'GPU B', category: 'GPU', shopPrices: [{ shopId: 's1', price: 40000 }] },
+  ]
+  const shops = [{ id: 's1', name: 'Shop 1' }, { id: 's2', name: 'Shop 2' }]
+
+  assert.equal(buildScanTargets(products, shops).length, 3)
+  assert.equal(buildScanTargets(products, shops, { category: 'CPU' }).length, 2)
+  assert.equal(buildScanTargets(products, shops, { disabledShopIds: ['s1'] }).length, 1)
+  assert.equal(buildScanTargets(products, shops, { maxPages: 2 }).length, 2)
+
+  const target = buildScanTargets(products, shops)[0]
+  const seq = vals => { let i = 0; return () => vals[i++ % vals.length] }
+  const err = simulateExtraction(target, seq([0.01, 0.5, 0.2]))
+  assert.equal(err.status, 'error')
+  const same = simulateExtraction(target, seq([0.3, 0.5]))
+  assert.equal(same.status, 'unchanged')
+  assert.equal(same.extractedPrice, 10000)
+  const drop = simulateExtraction(target, seq([0.9, 0.5, 0.0, 0.9]), 4)
+  assert.equal(drop.status, 'changed')
+  assert.ok(drop.extractedPrice < 10000 && drop.extractedPrice >= 9000)
+  assert.equal(drop.possibleDeal, true)
+  assert.equal(drop.extractedPrice % 50, 0)
+
+  const s = summariseRun([err, same, drop])
+  assert.deepEqual([s.scanned, s.changed, s.unchanged, s.errors, s.deals, s.successRate], [3, 1, 1, 1, 1, 67])
+})

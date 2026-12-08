@@ -826,3 +826,42 @@ export async function updateAdminSettings(nextSettings, actor, client = supabase
   })
   return { data: data?.value ?? nextSettings, error: null }
 }
+
+// ─── 12. AI PRICE COLLECTOR (DEMO) CONFIGURATION ─────────────────────────────
+export async function getAiCollectorConfig(defaults, client = supabase) {
+  if (!client) return { data: defaults, error: supabaseConfigError }
+  const { data, error } = await client
+    .from('app_settings')
+    .select('value, updated_at')
+    .eq('key', 'ai_collector_config')
+    .maybeSingle()
+  return {
+    data: { ...defaults, ...(data?.value ?? {}) },
+    updatedAt: data?.updated_at ?? null,
+    error: error?.message ?? null,
+  }
+}
+
+export async function saveAiCollectorConfig(nextConfig, actor, client = supabase) {
+  if (!client) return { data: null, error: supabaseConfigError }
+  const { data, error } = await client
+    .from('app_settings')
+    .upsert({
+      key: 'ai_collector_config',
+      value: nextConfig,
+      updated_by: actor?.id ?? null,
+      updated_at: new Date().toISOString(),
+    })
+    .select()
+    .single()
+  if (error) return { data: null, error: error.message }
+
+  await logSupabaseAudit(client, actor, {
+    action: 'UPDATE_AI_COLLECTOR',
+    entityType: 'settings',
+    entityId: 'ai_collector_config',
+    summary: `AI collector ${nextConfig.enabled ? 'enabled' : 'disabled'} (interval ${nextConfig.intervalMinutes} min, ${nextConfig.provider})`,
+    afterData: nextConfig,
+  })
+  return { data: data?.value ?? nextConfig, error: null }
+}

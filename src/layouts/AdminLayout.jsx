@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Sun,
   Moon,
+  Bot,
 } from 'lucide-react'
 import { useAuth } from '../context/authContextDef'
 import { useTheme } from '../context/themeContextDef'
@@ -33,6 +34,7 @@ const ADMIN_NAV_ITEMS = [
   { to: '/admin/deals', label: 'Manage Deals', icon: Tag },
   { to: '/admin/submissions', label: 'User Price Submissions', icon: ClipboardCheck },
   { to: '/admin/analysis', label: 'Market Analysis', icon: LineChart },
+  { to: '/admin/ai-collector', label: 'AI Price Collector', icon: Bot },
   { to: '/admin/users', label: 'Manage Users', icon: Users },
   { to: '/admin/settings', label: 'Settings', icon: Settings },
 ]

@@ -30,6 +30,7 @@ const AdminSubmissions = lazy(() => import('./pages/admin/AdminSubmissions'))
 const AdminMarketAnalysis = lazy(() => import('./pages/admin/AdminMarketAnalysis'))
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'))
+const AdminAiCollector = lazy(() => import('./pages/admin/AdminAiCollector'))
 
 function RouteLoading() {
   return (
@@ -103,6 +104,7 @@ export default function App() {
               <Route path="reviews" element={<Navigate to="/admin/submissions" replace />} />
               <Route path="analysis" element={<AdminMarketAnalysis />} />
               <Route path="users" element={<AdminUsers />} />
+              <Route path="ai-collector" element={<AdminAiCollector />} />
               <Route path="settings" element={<AdminSettings />} />
             </Route>
 
